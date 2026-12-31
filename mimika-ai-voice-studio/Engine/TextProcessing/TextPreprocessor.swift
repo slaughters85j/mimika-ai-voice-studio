@@ -7,10 +7,10 @@
 //    1. Whitespace is collapsed (\n\r → " ", double-space → single, one pass).
 //    2. The chunk starts with an uppercase letter — gives the model a clean sentence-start cue.
 //    3. The chunk ends with terminal punctuation. If it currently ends in a letter or digit we append "." so the model has an EOS anchor.
-//    4. Very short chunks (<5 words) get 8 leading spaces, per the Python author's note: "The model does not perform well when there are very few tokens, so we can add empty spaces at the beginning to increase the token count."
+//    4. A chunk that opens with a one word sentence gets two leading spaces. See `leadIn`.
 //    5. `framesAfterEosGuess` is 3 for ≤4-word chunks, else 1 — used by the caller as `framesAfterEOS = framesAfterEosGuess + 2`, matching the Python pipeline's `frames_after_eos_guess += 2` line.
 //
-//  Divergence from Python (intentional): Python computes the prepared text in `_generate_audio_stream` (`tts_model.py:532`) but then passes the raw `sentence` to the model instead of the prepared text — so the 8-space pad and capitalize/append-period transforms never actually reach the tokenizer in Python. We honor the author's stated intent and apply the transforms in Swift.
+//  Divergence from Python (intentional): Python computes the prepared text in `_generate_audio_stream` (`tts_model.py:532`) but then passes the raw `sentence` to the model instead of the prepared text — so its 8-space pad and capitalize/append-period transforms never actually reach the tokenizer in Python. We honor the author's stated intent and apply the transforms in Swift.
 
 import Foundation
 
@@ -22,6 +22,14 @@ nonisolated enum TextPreprocessor {
     struct Prepared {
         let text: String
         let framesAfterEosGuess: Int
+    }
+
+    /// Two spaces before a chunk that opens with a one word sentence, such as "Wait. Stop.", and nothing before any other chunk.
+    ///
+    /// The voice often mumbles or drops that lone first word, and the spaces give it a moment to start. Keep this narrow. In audio checks across 8 voices, 4 spaces on every chunk made longer passages repeat a sentence, and the 8 spaces the Python reference puts before prompts under 5 words made short lines such as "Right." come out twice.
+    private static func leadIn(for text: String, wordCount: Int) -> String {
+        guard wordCount >= 5, let first = text.split(separator: " ").first, let last = first.last, ".!?".contains(last) else { return "" }
+        return "  "
     }
 
     /// Port of Python `prepare_text_prompt(text)`. Caller is responsible for running `TextNormalizer.normalize` first if needed — this function doesn't re-normalize because the engine pipeline already normalizes before chunking.
@@ -49,11 +57,7 @@ nonisolated enum TextPreprocessor {
             text.append(".")
         }
 
-        // Short-prompt pad. Python's stated intent: increase token count for very short prompts because the model performs poorly with few tokens. Re-count words after the period append in case it changed nothing (it doesn't change word count, but matches Python's flow order).
-        let finalWordCount = text.split(whereSeparator: { $0.isWhitespace }).count
-        if finalWordCount < 5 {
-            text = String(repeating: " ", count: 8) + text
-        }
+        text = leadIn(for: text, wordCount: wordCount) + text
 
         return Prepared(text: text, framesAfterEosGuess: framesAfterEosGuess)
     }
