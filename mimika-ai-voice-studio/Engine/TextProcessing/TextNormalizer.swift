@@ -41,6 +41,7 @@ nonisolated enum TextNormalizer {
         t = expandAttachedSigns(t)
         t = expandClockTimes(t)
         t = expandDates(t)
+        t = expandMonthDays(t)
         t = expandDottedAndPhoneNumbers(t)
         t = expandRomanNumerals(t)
         t = replace(t, currencyMagnitudePattern) { m, s in expandCurrencyMagnitude(m, in: s) }
@@ -336,6 +337,9 @@ nonisolated enum TextNormalizer {
     private static let pronunciationFixes: [(pattern: NSRegularExpression, replacement: String)] = {
         let pairs: [(String, String)] = [
             ("\\bCaptain\\b", "Kaptin"),
+            // No voice can hum. In an audio check of eight spellings in six voices, "Mm-hmm" came out as "man", "moo" or silence.
+            ("\\bM(?:m+[- ]?h|h)m+\\b", "Uh-huh"),
+            ("\\bm(?:m+[- ]?h|h)m+\\b", "uh-huh"),
         ]
         return pairs.compactMap { (pat, rep) in
             guard let regex = try? NSRegularExpression(pattern: pat, options: []) else { return nil }

@@ -25,7 +25,7 @@ final class TextNormalizerContextTests: XCTestCase {
             ("Thanks, Max. See you soon.", "Thanks, Max. See you soon."),
             ("Set a max. of 20 people.", "Set a maximum of twenty people."),
             ("Say hi to Jan. She missed you.", "Say hi to Jan. She missed you."),
-            ("We met on Jan. 5 in the snow.", "We met on January five in the snow."),
+            ("We met on Jan. 5 in the snow.", "We met on January fifth in the snow."),
             ("It opened in Jan. and closed in Mar. of that year.", "It opened in January and closed in March of that year."),
             ("Wait 5 min. before you eat.", "Wait five minutes before you eat."),
             ("It took 5 ms. Then it stopped.", "It took five milliseconds. Then it stopped."),
@@ -59,7 +59,9 @@ final class TextNormalizerContextTests: XCTestCase {
     func test_unitsThatAreAlsoWords() {
         check([
             ("Um, I think so.", "Um, I think so."),
-            ("Mm-hmm, that is good.", "Mm-hmm, that is good."),
+            ("Mm-hmm, that is good.", "Uh-huh, that is good."),
+            ("Well, mhm, I guess.", "Well, uh-huh, I guess."),
+            ("Mm, that is good.", "Mm, that is good."),
             ("Ma, where is my hat?", "Ma, where is my hat?"),
             ("She is a great gal.", "She is a great gal."),
             ("We watched the Wizard of Oz.", "We watched the Wizard of Oz."),
@@ -151,6 +153,17 @@ final class TextNormalizerContextTests: XCTestCase {
             ("Use 3/4 of it.", "Use three quarters of it."),
             ("Make 3/2 of it.", "Make three halves of it."),
             ("Due on 7/4/2026 at noon.", "Due on July fourth, twenty twenty-six at noon."),
+        ])
+    }
+
+    func test_monthDays() {
+        check([
+            ("It was January 5, 2026 then.", "It was January fifth, twenty twenty-six then."),
+            ("Come on May 5 at noon.", "Come on May fifth at noon."),
+            ("You May 5 times try.", "You May five times try."),
+            ("They March 5 miles a day.", "They March five miles a day."),
+            ("It was January 2026 then.", "It was January twenty twenty-six then."),
+            ("We are open March 1-5 only.", "We are open March one-five only."),
         ])
     }
 

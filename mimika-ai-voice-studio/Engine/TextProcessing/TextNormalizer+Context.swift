@@ -271,6 +271,25 @@ nonisolated extension TextNormalizer {
         }
     }
 
+    /// "May" and "March" are also verbs, so a day has to be followed by the end of a phrase or one of `dayFollowers`.
+    private static let monthDayPattern = try! NSRegularExpression(
+        pattern: "\\b(" + months.joined(separator: "|") + ") (\\d{1,2})(?![\\w:/%]|[-.,]\\d)", options: []
+    )
+    private static let dayFollowers: Set<String> = [
+        "at", "and", "or", "to", "in", "is", "was", "through", "until", "for", "the", "we", "with", "when", "if", "as", "of", "from",
+    ]
+
+    /// "January 5" becomes "January fifth".
+    static func expandMonthDays(_ text: String) -> String {
+        replace(text, monthDayPattern) { m, s in
+            let whole = group(m, 0, in: s) ?? ""
+            guard let month = group(m, 1, in: s), let day = group(m, 2, in: s).flatMap({ Int($0) }), (1...31).contains(day) else { return whole }
+            let n = Neighbors(m.range, in: s)
+            if ["May", "March"].contains(month), n.nextIsLowercase, !dayFollowers.contains(n.nextWord) { return whole }
+            return "\(month) \(NumberToWords.ordinal(day))"
+        }
+    }
+
     /// Words that show "7/10" is a score.
     private static let ratingLeadIns: Set<String> = ["rated", "it", "score", "scored", "solid", "a", "an"]
 
