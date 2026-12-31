@@ -182,7 +182,7 @@ extension SpeakerIsolatorViewModel {
             } catch {
                 // Preserve the diarize-first speakers on a mid-pipeline failure (e.g. the OPTIONAL source-separation step throwing) instead of wiping them. Losing all the diarization + isolation work because the optional separation phase failed is harsh UX — the user keeps the v1-quality speaker rows (graceful degradation, matching the Phase 7 soft-fallback spirit). Status is `.error` to surface the failure.
                 //
-                // The previous behavior set `speakers = []` + nil beds here specifically so the user couldn't export mix-derived (music-under-vocals) rows from a half-finished separation. With preserve, that concern is handled by gating the footer's Export / Change Voices actions on `.error` (SpeakerIsolatorSheet) rather than by discarding the rows.
+                // The previous behavior set `speakers = []` + nil beds here specifically so the user couldn't export mix-derived (music-under-vocals) rows from a half-finished separation. With preserve, that concern is handled by gating the footer's Export / Change Voices actions on `.error` (SpeakerIsolatorFooter) rather than by discarding the rows.
                 self.setStatus(.error(String(describing: error)))
             }
         }

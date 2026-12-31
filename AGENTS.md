@@ -75,21 +75,31 @@ mimika-ai-voice-studio/
 ├── mimika-ai-voice-studio/
 │   ├── pocket_tts_macosApp.swift     (@main entry point)
 │   ├── ContentView.swift             (NavigationSplitView; routes .needsModelDownload → FirstLaunchSetupView)
+│   ├── ContentView+Setup.swift       (first-launch migration + view-model creation)
+│   ├── ContentView+ToolSheets.swift  (Voice Changer + Speaker Isolator sheets)
+│   ├── ContentView+VoiceImport.swift (runs one voice import job)
 │   ├── road-map.md
 │   ├── App/
 │   │   ├── AppState.swift            (global app state + engine ownership + .needsModelDownload gate)
 │   │   └── SynthesisStatus.swift
 │   ├── Models/
 │   │   ├── BundledVoice.swift        (stock voice catalog entry)
-│   │   └── ChatModels.swift
+│   │   ├── ChatModels.swift
+│   │   ├── ChatMarkdown.swift        (reply → prose / code / table segments)
+│   │   └── ChatSettings.swift        (ChatSettings + SettingsStore + migration-safe decoding)
 │   ├── Engine/
 │   │   ├── TTS/
 │   │   │   ├── TTSEngine.swift           (Core ML synthesis orchestrator)
+│   │   │   ├── TTSEngineTypes.swift      (PCMFrame, SynthesisOptions, SlowSynthesis, TTSEngineError)
+│   │   │   ├── TTSEngine+Chunk.swift     (one text chunk: frame budget, prompt phase, AR loop, noise)
+│   │   │   ├── TTSEngine+Fades.swift     (pause-boundary + end-of-speech fades)
+│   │   │   ├── TTSEngine+ModelCalls.swift (state buffers + the three Core ML calls)
 │   │   │   ├── TTSEngineProtocol.swift   (testable engine surface)
 │   │   │   ├── Tokenizer.swift           (SentencePiece wrapper)
 │   │   │   ├── SentencePieceTokenizer.swift
 │   │   │   ├── VoiceLoader.swift         (safetensors → MLMultiArray)
-│   │   │   ├── VoiceManager.swift        (saved-voices/ catalog + import + orphan recovery)
+│   │   │   ├── VoiceManager.swift        (saved-voices/ catalog + import)
+│   │   │   ├── VoiceManager+Orphans.swift (scan / adopt / delete files with no catalog row)
 │   │   │   ├── ModelPaths.swift          (dual-source resolution: downloaded > bundle > throw)
 │   │   │   ├── BundledMLModel.swift      (4-case catalog: URL + SHA + display strings)
 │   │   │   ├── BundledMLModelManager.swift (@MainActor @Observable; download → verify → compile → install)
@@ -130,6 +140,9 @@ mimika-ai-voice-studio/
 │   │   │   └── TimelineAlignedRenderer.swift
 │   │   ├── TextProcessing/
 │   │   │   ├── TextNormalizer.swift
+│   │   │   ├── TextNormalizer+Pauses.swift
+│   │   │   ├── TextNormalizer+Stripping.swift
+│   │   │   ├── TextNormalizer+SmartPunctuation.swift
 │   │   │   ├── TextNormalizer+Data.swift
 │   │   │   ├── TextNormalizer+DomainTerms.swift
 │   │   │   ├── TextNormalizer+Units.swift
@@ -140,6 +153,7 @@ mimika-ai-voice-studio/
 │   │   ├── SpeakerIsolation/
 │   │   │   ├── SpeakerIsolator.swift     (segment-based speaker extraction)
 │   │   │   ├── MultiSpeakerRevoicer.swift
+│   │   │   ├── MultiSpeakerRevoicer+BedMath.swift (soft clip, loudness, bed edits)
 │   │   │   ├── VoiceChangerPipeline.swift
 │   │   │   └── VoiceEnhancer.swift
 │   │   ├── LavaSR/
@@ -161,6 +175,7 @@ mimika-ai-voice-studio/
 │   ├── ViewModels/
 │   │   ├── SingleVoiceViewModel.swift
 │   │   ├── MultiTalkViewModel.swift
+│   │   ├── MultiTalkViewModel+Synthesis.swift (streaming + batch synthesis, transport)
 │   │   ├── ChatViewModel.swift
 │   │   ├── ChatViewModel+Dictation.swift
 │   │   ├── HistoryViewModel.swift
@@ -178,8 +193,14 @@ mimika-ai-voice-studio/
 │   │   ├── ChatView.swift
 │   │   ├── ChatSettingsView.swift
 │   │   ├── AppSettingsView.swift
+│   │   ├── AppSettingsView+LocalLLM.swift     (endpoint section UI)
+│   │   ├── AppSettingsView+ModelLoading.swift (list / load / eject / test connection)
 │   │   ├── VoiceChangerSheet.swift
 │   │   ├── VoiceManagerView.swift
+│   │   ├── VoiceManagerView+Import.swift      (drop zone, save preset, voice from video)
+│   │   ├── VoiceManagerView+Enhancement.swift (Enhancement Studio)
+│   │   ├── VoiceManagerView+Orphans.swift     (Recover from Disk)
+│   │   ├── VoiceManagerView+Playback.swift    (audio previews)
 │   │   ├── SpeakerIsolatorSheet.swift
 │   │   ├── DemucsModelManagerSheet.swift          (Manage Separation Models sub-sheet)
 │   │   ├── PromptManagerSheet.swift
@@ -189,7 +210,8 @@ mimika-ai-voice-studio/
 │   │       ├── DiarizationSettingsPanel.swift
 │   │       ├── SeparationProgressLabel.swift      (formats .separatingSources for workingLabel)
 │   │       ├── SeparationStatusBanner.swift       (yellow soft-fallback banner)
-│   │       └── SpeakerRow.swift
+│   │       ├── SpeakerRow.swift
+│   │       └── SpeakerIsolatorFooter.swift       (progress / isolate / export bar)
 │   ├── Components/
 │   │   ├── ActivePromptPicker.swift
 │   │   ├── AudioPlayer.swift
@@ -213,6 +235,8 @@ mimika-ai-voice-studio/
 │   │   └── Theme.swift
 │   ├── Networking/
 │   │   ├── LocalLLMClient.swift      (OpenAI-compatible local endpoint)
+│   │   ├── LocalLLMClient+Chat.swift   (streaming + one-shot chat completions)
+│   │   ├── LocalLLMClient+Errors.swift (short, safe connection errors)
 │   │   ├── ScriptGenerator.swift
 │   │   └── SentenceDetector.swift
 │   └── Assets.xcassets/
@@ -292,7 +316,7 @@ music / SFX / ambient audio can survive underneath revoiced speech.
 - Use `// MARK:` for every class, struct, extension, and meaningful function group
 - Don't delete comments; you may update them
 - Modern UI elements only — sane defaults from SwiftUI, no AppKit hacks unless required
-- Keep files under 400 lines; refactor when they approach this limit
+- Keep files under 400 lines. Up to 500 is fine when the file does one job and a split would be awkward. Split by meaning, never by count.
 - Use `///` documentation comments (not `//`) for classes, functions, enums, protocols, extensions, data models, guards, constants, and reusable components
 - Regular `//` comments should be used sparingly and only for gotchas, lessons learned, or land mines that other developers or agents should avoid
 - **macOS + iOS portable** when possible; `#if os(iOS)` for UI deltas. Engine layer must stay pure (no UI imports).

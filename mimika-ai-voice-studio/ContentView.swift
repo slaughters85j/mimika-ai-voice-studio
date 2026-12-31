@@ -8,23 +8,23 @@ import SwiftUI
 
 struct ContentView: View {
     @Bindable var appState: AppState
-    @Environment(\.modelContext) private var modelContext
+    @Environment(\.modelContext) var modelContext
 
     // View models — created lazily once the engine + player are ready.
-    @State private var singleVM: SingleVoiceViewModel?
-    @State private var multiVM: MultiTalkViewModel?
+    @State var singleVM: SingleVoiceViewModel?
+    @State var multiVM: MultiTalkViewModel?
     @State private var historyVM = HistoryViewModel()
-    @State private var chatVM: ChatViewModel?
-    @State private var ensembleVM: EnsembleViewModel?
+    @State var chatVM: ChatViewModel?
+    @State var ensembleVM: EnsembleViewModel?
     /// Lives here, not in ChatView, so the selected thread and the sidebar's collapsed state survive a trip to another tab — ChatView is destroyed whenever the user leaves Chat.
     @State private var threadBrowser = ChatThreadBrowser()
-    @State private var voiceChangerVM: VoiceChangerViewModel?
-    @State private var speakerIsolatorVM: SpeakerIsolatorViewModel?
+    @State var voiceChangerVM: VoiceChangerViewModel?
+    @State var speakerIsolatorVM: SpeakerIsolatorViewModel?
 
     /// Serial FIFO queue for voice import / enhance / encode work (WP-VMI-1). Jobs for different voices run one at a time in import order, so rapid back-to-back imports all complete — the previous single-slot Task cancelled the prior voice's encode on every new import. Per-voice cancellation covers the reject-enhancement path (see `rejectEnhancement` in `VoiceManagerView`): without it, the still-running Fish encode + Pocket-TTS KV bake would load the (already-deleted) enhanced WAV into memory and persist rejected-audio codes/KV. Created in `.onAppear` (the executor needs `appState`, which property initializers can't reach).
     @State private var voiceImportQueue: VoiceImportQueue?
 
-    @State private var voices: [BundledVoice] = []
+    @State var voices: [BundledVoice] = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -334,236 +334,6 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - First-launch migration
-
-    /// Seed `LocalLLMEndpoint` from the user's existing `chatSettings.baseURL`, and seed one `SystemPrompt` per scope from the matching `chatSettings.*SystemPrompt` value (falling back to the hardcoded defaults if blank).
-    ///
-    /// Both halves are idempotent — once a row exists for the endpoint or for a scope, subsequent calls leave existing data alone. Safe to call on every `onAppear`.
-    private func migrateChatSettingsIntoSwiftDataIfNeeded() {
-        _ = AppDataStore.loadOrSeedEndpoint(
-            modelContext,
-            fallbackBaseURL: appState.chatSettings.baseURL
-        )
-
-        // Per-scope seed content: prefer the user's current value; fall back to the hardcoded scope default when blank so the user has something to edit instead of an empty editor.
-        let chatBody = appState.chatSettings.systemPrompt
-        let singleBody = appState.chatSettings.singleVoiceSystemPrompt.isEmpty
-            ? ChatSettings.defaultSingleVoicePrompt
-            : appState.chatSettings.singleVoiceSystemPrompt
-        let multiBody = appState.chatSettings.multiTalkSystemPrompt.isEmpty
-            ? ChatSettings.defaultMultiTalkPrompt
-            : appState.chatSettings.multiTalkSystemPrompt
-
-        AppDataStore.loadOrSeedPrompts(
-            modelContext,
-            seedContent: [
-                .chat:        chatBody,
-                .singleVoice: singleBody,
-                .multiTalk:   multiBody,
-                .ensemble:    PersonaWriterPrompts.expansionSystemDefault,
-            ]
-        )
-    }
-
-    // MARK: - Voice Changer sheet body
-
-    /// Builds the Voice Changer sheet against the currently-active engine. The VM is rebuilt on each presentation so a backend swap between opens (Pocket-TTS ↔ Fish) picks up the right engine without a stale capture. Falls back to a tiny loading placeholder if the engine hasn't bootstrapped yet — the ⌥⌘V menu shortcut can fire before launch finishes since it's not gated by the tabs' readyView guard.
-    @ViewBuilder
-    private var voiceChangerSheetBody: some View {
-        if appState.engine != nil {
-            // Lazily create the VM on first sheet open and cache for the lifetime of the sheet. The cache write to `@State` is deferred to the next runloop tick so SwiftUI's "modifying state during view update" diagnostic stays quiet — the inline `?? { …; voiceChangerVM = new; return new }()` form mutates @State while the body is still being evaluated, which is undefined behavior per SwiftUI. Kept as an IIFE-typed `let` so ViewBuilder accepts it as a single declaration; an open `if let / else { … }` would leak `Void` into the view-building chain.
-            let vm: VoiceChangerViewModel = {
-                if let existing = voiceChangerVM { return existing }
-                let new = VoiceChangerViewModel(engine: appState.activeEngine)
-                DispatchQueue.main.async {
-                    if voiceChangerVM == nil { voiceChangerVM = new }
-                }
-                return new
-            }()
-            VoiceChangerSheet(
-                isPresented: $appState.showsVoiceChanger,
-                viewModel: vm,
-                voices: voices,
-                chatSettings: $appState.chatSettings
-            )
-            .onDisappear { voiceChangerVM = nil }
-        } else {
-            VStack(spacing: Theme.space3) {
-                ProgressView().controlSize(.large).tint(Theme.accent)
-                Text("Loading TTS engine…")
-                    .font(Theme.fontSM)
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .frame(width: 540, height: 200)
-            .background(Theme.bgPrimary)
-        }
-    }
-
-    // MARK: - Speaker Isolator sheet body
-
-    /// Builds the Speaker Isolator sheet against the currently-active engine. Rebuilt per presentation (same pattern as Voice Changer) so a backend swap picks up the right engine. Falls back to a loading placeholder if the engine hasn't bootstrapped yet (the ⌥⌘I shortcut can fire from any tab before launch finishes).
-    @ViewBuilder
-    private var speakerIsolatorSheetBody: some View {
-        if appState.engine != nil {
-            // Lazily create the VM on first sheet open and cache for the lifetime of the sheet. The cache write to `@State` is deferred to the next runloop tick so SwiftUI's "modifying state during view update" diagnostic stays quiet — see the matching block in voiceChangerSheetBody for the full rationale. Kept as an IIFE-typed `let` so ViewBuilder accepts it as a single declaration.
-            //
-            // Phase 7: wire up the HTDemucs source separator at the EXPECTED install path (not the existence-checked `modelFolderURL`) so the VM always has `hasSourceSeparator == true` and the toggle is visible. The separator's own `isModelDownloaded()` probes the path at gate time, so an un-installed model still soft-falls back to v1 with the banner — no need to delay separator construction until after a download.
-            let vm: SpeakerIsolatorViewModel = {
-                if let existing = speakerIsolatorVM { return existing }
-                let demucsPath = DemucsModelManager.shared
-                    .expectedModelFolderURL(for: .htdemucs)
-                let separator = DemucsSourceSeparator(
-                    variant: .htdemucs,
-                    modelFolderURL: demucsPath
-                )
-                let new = SpeakerIsolatorViewModel(
-                    engine: appState.activeEngine,
-                    sourceSeparator: separator
-                )
-                DispatchQueue.main.async {
-                    if speakerIsolatorVM == nil { speakerIsolatorVM = new }
-                }
-                return new
-            }()
-            SpeakerIsolatorSheet(
-                isPresented: $appState.showsSpeakerIsolator,
-                viewModel: vm,
-                voices: voices,
-                demucsModelManager: DemucsModelManager.shared,
-                chatSettings: $appState.chatSettings
-            )
-            .onDisappear { speakerIsolatorVM = nil }
-        } else {
-            VStack(spacing: Theme.space3) {
-                ProgressView().controlSize(.large).tint(Theme.accent)
-                Text("Loading TTS engine…")
-                    .font(Theme.fontSM)
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .frame(width: 540, height: 200)
-            .background(Theme.bgPrimary)
-        }
-    }
-
-    // MARK: - VM bootstrap
-
-    private func spinUpViewModels() {
-        guard let engine = appState.engine, let player = appState.player else { return }
-        if singleVM == nil { singleVM = SingleVoiceViewModel(engine: engine, player: player, appState: appState) }
-        if multiVM == nil  { multiVM  = MultiTalkViewModel(engine: engine, player: player, appState: appState) }
-
-        // If the persisted backend is Fish, bootstrap it and swap engines.
-        if appState.chatSettings.activeBackend == .fishSpeech {
-            singleVM?.selectedVoiceID = "fish-default"
-            // Cold start lands the default speaker cards on Pocket IDs; reconcile so the Fish pickers don't render blank. (The tag-protection fallback self-gates on the script actually containing tags, so an empty cold-start script is safe.)
-            multiVM?.syncToBackend(.fishSpeech)
-            Task {
-                await appState.bootstrapFishIfNeeded()
-                let active = appState.activeEngine
-                singleVM?.setEngine(active)
-                multiVM?.setEngine(active)
-                print("[Backend] cold start — restored Fish engine")
-            }
-        }
-        if chatVM == nil {
-            chatVM = ChatViewModel(engine: engine, player: player, settings: appState.chatSettings, appState: appState)
-        }
-        if ensembleVM == nil {
-            // Depends on the protocol-typed active engine (Phase 4 backend-decision):
-            // Phase 1 is text-only so the engine is unused until Phase 3 wires synth.
-            let chatViewModel = chatVM
-            ensembleVM = EnsembleViewModel(
-                engine: appState.activeEngine,
-                player: player,
-                appState: appState,
-                personaReasoningEffort: { [weak chatViewModel] in
-                    chatViewModel?.reasoningEffortForRequest
-                }
-            )
-        }
-        // BundledVoice catalog: discovered by VoiceLoader at engine init; map IDs → BundledVoice.
-        let ids = engine.availableVoiceIDs()
-        voices = ids.map { id in
-            let type = BundledVoice.voiceType(forID: id)
-            return type == .predefined ? BundledVoice(predefined: id) : BundledVoice(custom: id)
-        }
-    }
-
-    // MARK: - Voice import pipeline (WP-VMI-1)
-
-    /// Runs ONE voice's import pipeline — the executor for `voiceImportQueue`. Enhance jobs run LavaSR first; both kinds then share the encode steps (Fish codec encode + Pocket-TTS KV bake). Cancellation is cooperative: the queue cancels this Task and the `Task.isCancelled` checks between steps stop us BEFORE writing rejected-audio artifacts to disk.
-    private func runVoiceImportJob(_ job: VoiceImportQueue.Job) async {
-        let voiceID = job.voiceID
-
-        // Step 1 (enhance jobs only): LavaSR enhancement.
-        if case .enhanceThenEncode(let denoise) = job.kind {
-            if Task.isCancelled { return }
-            let enhancer = VoiceEnhancer.shared
-            // Pass the ULUNAS denoiser .mlpackage URL if installed; soft-fallback to BWE+LR-merge only when nil. The pipeline gates `denoise:` on both the URL being present AND the user's toggle being on.
-            let denoiserURL = ModelPaths.lavasrDenoiserMLPackage()
-            await enhancer.bootstrapIfNeeded(denoiserMLPackageURL: denoiserURL)
-            if Task.isCancelled { return }
-            guard let wavURL = VoiceManager.shared.wavURL(for: voiceID) else { return }
-            let outURL = VoiceManager.shared.enhancedWAVURL(for: voiceID)
-            do {
-                try await enhancer.enhance(
-                    inputURL: wavURL,
-                    outputURL: outURL,
-                    denoise: denoise
-                )
-                VoiceManager.shared.setEnhanced(for: voiceID)
-            } catch {
-                print("[VoiceEnhancer] enhance failed: \(error)")
-            }
-        }
-
-        // Step 2: Fish codec encode (bootstrap lazily if needed).
-        if Task.isCancelled { return }
-        if let fish = appState.fishEngine {
-            await appState.bootstrapFishIfNeeded()
-            if Task.isCancelled { return }
-            do {
-                try await fish.encodeVoice(voiceID: voiceID)
-                print("[ContentView] Fish encode complete for \(voiceID)")
-            } catch {
-                print("[ContentView] Fish encode failed: \(error)")
-            }
-        }
-
-        // Step 3: Pocket-TTS KV bake. Prefers the enhanced WAV when the voice is flagged enhanced and the file exists.
-        if Task.isCancelled { return }
-        let pttsEncoder = PocketTTSVoiceEncoder.shared
-        await pttsEncoder.bootstrap()
-        if Task.isCancelled { return }
-        let pttsWAV: URL? = {
-            let voice = VoiceManager.shared.voice(for: voiceID)
-            if voice?.isEnhanced == true {
-                let enhanced = VoiceManager.shared.enhancedWAVURL(for: voiceID)
-                if FileManager.default.fileExists(atPath: enhanced.path) { return enhanced }
-            }
-            return VoiceManager.shared.wavURL(for: voiceID)
-        }()
-        if let wavURL = pttsWAV {
-            let kvDir = VoiceManager.shared.codesDir()
-            let kvURL = kvDir.appendingPathComponent("\(voiceID)_kv.safetensors")
-            do {
-                try await pttsEncoder.encodeVoice(wavURL: wavURL, outputURL: kvURL)
-                VoiceManager.shared.setPocketTTSKVPath(kvURL.path, for: voiceID)
-                print("[ContentView] Pocket-TTS KV bake complete for \(voiceID)")
-            } catch {
-                print("[ContentView] Pocket-TTS KV bake failed: \(error)")
-            }
-        }
-
-        if Task.isCancelled { return }
-        // Toast only for encode jobs. An enhanceThenEncode job completes while the user is still auditioning in the comparison view (its encode must finish before Accept/Play enable), so toasting there announced a voice that hadn't been accepted yet. Every FINAL path — plain import, Accept & Save, skip, reject-re-encode, orphan adoption — enqueues an .encode job, which toasts.
-        if job.kind == .encode {
-            let voiceName = VoiceManager.shared.voice(for: voiceID)?.name ?? "Voice"
-            showVoiceReadyToast(voiceName)
-        }
-        print("[ContentView] import pipeline complete for \(voiceID)")
-    }
-
     // MARK: - Toast
 
     private func toastBanner(_ message: String) -> some View {
@@ -579,13 +349,5 @@ struct ContentView: View {
         .background(.ultraThinMaterial)
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
-    }
-
-    private func showVoiceReadyToast(_ name: String) {
-        appState.toastMessage = "\"\(name)\" is ready for synthesis"
-        Task {
-            try? await Task.sleep(for: .seconds(4))
-            appState.toastMessage = nil
-        }
     }
 }

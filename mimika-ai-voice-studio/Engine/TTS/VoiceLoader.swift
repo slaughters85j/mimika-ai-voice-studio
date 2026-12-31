@@ -65,7 +65,7 @@ nonisolated enum VoiceLoader {
     static let nHeads = 16
     static let dHead = 64
     static let maxSeq = 512
-    /// Model's hard text-prompt token limit (T_TEXT_MAX). Mirrors `K.tTextMax` in TTSEngine.swift (file-private there); used only to bound `T_voice` so prompt_phase can never be asked to write `tVoice + textLen` past the `maxSeq`-slot state.
+    /// Model's hard text-prompt token limit (T_TEXT_MAX). Must match `TTSEngine.K.tTextMax`; used only to bound `T_voice` so prompt_phase can never be asked to write `tVoice + textLen` past the `maxSeq`-slot state.
     static let tTextMax = 128
 
     /// Slot count per (K or V) buffer when laid out flat.

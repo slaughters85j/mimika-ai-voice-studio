@@ -84,6 +84,9 @@ mimika-ai-voice-studio/
 ├── mimika-ai-voice-studio/
 │   ├── pocket_tts_macosApp.swift     (@main entry point)
 │   ├── ContentView.swift             (NavigationSplitView; routes .needsModelDownload → FirstLaunchSetupView)
+│   ├── ContentView+Setup.swift       (first-launch migration + view-model creation)
+│   ├── ContentView+ToolSheets.swift  (Voice Changer + Speaker Isolator sheets)
+│   ├── ContentView+VoiceImport.swift (runs one voice import job)
 │   ├── road-map.md
 │   ├── App/
 │   │   ├── AppState.swift            (global app state + engine ownership + .needsModelDownload gate + chatSubMode + readAloud)
@@ -93,16 +96,24 @@ mimika-ai-voice-studio/
 │   │   └── LoginItem.swift           (SMAppService wrapper for the optional launch-at-login menu-bar resident)
 │   ├── Models/
 │   │   ├── BundledVoice.swift        (stock voice catalog entry)
-│   │   ├── ChatModels.swift          (ChatSettings: model, readAloudEnabled/VoiceID, launchAtLogin)
-│   │   └── EnsembleModels.swift      (runtime value types: Persona, SamplingPreset, EnsembleTurn, RunState, ChatSubMode)
+│   │   ├── ChatModels.swift          (Role, ChatMessage, ViewMode, TTSBackendType, FishGenParams, ChatInferenceSettings)
+│   │   ├── ChatMarkdown.swift        (reply → prose / code / table segments)
+│   │   ├── ChatSettings.swift        (ChatSettings + SettingsStore + migration-safe decoding)
+│   │   ├── EnsembleModels.swift      (runtime value types: Persona, SamplingPreset, EnsembleTurn, RunState, ChatSubMode)
+│   │   └── CastPackage.swift         (portable cast file format + builder)
 │   ├── Engine/
 │   │   ├── TTS/
 │   │   │   ├── TTSEngine.swift           (Core ML synthesis orchestrator)
+│   │   │   ├── TTSEngineTypes.swift      (PCMFrame, SynthesisOptions, SlowSynthesis, TTSEngineError)
+│   │   │   ├── TTSEngine+Chunk.swift     (one text chunk: frame budget, prompt phase, AR loop, noise)
+│   │   │   ├── TTSEngine+Fades.swift     (pause-boundary + end-of-speech fades)
+│   │   │   ├── TTSEngine+ModelCalls.swift (state buffers + the three Core ML calls)
 │   │   │   ├── TTSEngineProtocol.swift   (testable engine surface)
 │   │   │   ├── Tokenizer.swift           (SentencePiece wrapper)
 │   │   │   ├── SentencePieceTokenizer.swift
 │   │   │   ├── VoiceLoader.swift         (safetensors → MLMultiArray)
-│   │   │   ├── VoiceManager.swift        (saved-voices/ catalog + import + orphan recovery)
+│   │   │   ├── VoiceManager.swift        (saved-voices/ catalog + import)
+│   │   │   ├── VoiceManager+Orphans.swift (scan / adopt / delete files with no catalog row)
 │   │   │   ├── VoiceImportQueue.swift    (serial FIFO import/enhance/encode queue; per-voice cancel)
 │   │   │   ├── ModelPaths.swift          (dual-source resolution: downloaded > bundle > throw)
 │   │   │   ├── BundledMLModel.swift      (4-case catalog: URL + SHA + display strings)
@@ -144,6 +155,9 @@ mimika-ai-voice-studio/
 │   │   │   └── TimelineAlignedRenderer.swift
 │   │   ├── TextProcessing/
 │   │   │   ├── TextNormalizer.swift
+│   │   │   ├── TextNormalizer+Pauses.swift
+│   │   │   ├── TextNormalizer+Stripping.swift
+│   │   │   ├── TextNormalizer+SmartPunctuation.swift
 │   │   │   ├── TextNormalizer+Data.swift
 │   │   │   ├── TextNormalizer+DomainTerms.swift
 │   │   │   ├── TextNormalizer+Units.swift
@@ -154,6 +168,7 @@ mimika-ai-voice-studio/
 │   │   ├── SpeakerIsolation/
 │   │   │   ├── SpeakerIsolator.swift     (segment-based speaker extraction)
 │   │   │   ├── MultiSpeakerRevoicer.swift
+│   │   │   ├── MultiSpeakerRevoicer+BedMath.swift (soft clip, loudness, bed edits)
 │   │   │   ├── VoiceChangerPipeline.swift
 │   │   │   └── VoiceEnhancer.swift
 │   │   ├── LavaSR/
@@ -177,13 +192,21 @@ mimika-ai-voice-studio/
 │   ├── ViewModels/
 │   │   ├── SingleVoiceViewModel.swift
 │   │   ├── MultiTalkViewModel.swift
+│   │   ├── MultiTalkViewModel+Synthesis.swift (streaming + batch synthesis, transport)
 │   │   ├── ChatViewModel.swift
 │   │   ├── ChatViewModel+Dictation.swift
 │   │   ├── EnsembleViewModel.swift            (@MainActor; owns the turn loop + transcript + cast)
+│   │   ├── EnsembleViewModel+Connection.swift (health poll, Claude state, Vision)
+│   │   ├── EnsembleViewModel+Cast.swift       (demo / generated / saved cast + live edits)
+│   │   ├── EnsembleViewModel+UserTurn.swift   (user lines + timed invitation)
+│   │   ├── EnsembleViewModel+Turn.swift       (one spoken turn end to end)
+│   │   ├── EnsembleViewModel+Prompt.swift     (scene framing + Boot / Direct / grenade text)
+│   │   ├── EnsembleViewModel+Summary.swift    (rolling summary)
 │   │   ├── EnsembleViewModel+Context.swift    (per-speaker POV transcript rendering + rolling summary window)
 │   │   ├── EnsembleViewModel+Director.swift   (director turn mode + agreement-collapse "grenade")
 │   │   ├── EnsembleViewModel+Interruption.swift (barge-in: mic cuts the cast off mid-turn)
 │   │   ├── EnsembleViewModel+Export.swift     (render episode → Multi-Talk script → open/save to History)
+│   │   ├── EnsembleViewModel+CastPackage.swift (cast JSON export / import)
 │   │   ├── HistoryViewModel.swift
 │   │   ├── VoiceChangerViewModel.swift
 │   │   ├── SpeakerIsolatorViewModel.swift         (state + DI; pipeline orchestration in extensions)
@@ -198,7 +221,9 @@ mimika-ai-voice-studio/
 │   │   ├── HistoryView.swift
 │   │   ├── ChatView.swift             (hosts Solo/Ensemble sub-modes in one top bar)
 │   │   ├── ChatSettingsView.swift
-│   │   ├── EnsembleSurfaceView.swift  (Ensemble transcript + run controls; per-turn preset badges)
+│   │   ├── EnsembleSurfaceView.swift  (Ensemble surface shell + run controls + grenade)
+│   │   ├── EnsembleSurfaceView+Transcript.swift (turn rows + badges)
+│   │   ├── EnsembleSurfaceView+Composer.swift   (text field, images, mic)
 │   │   ├── EnsembleSetupView.swift    (new-cast wizard: count → names → scene+mood → writer → confirm voices)
 │   │   ├── EnsembleCastEditorSheet.swift   (post-creation: change voices/presets; live + persisted)
 │   │   ├── EnsembleSettingsView.swift (run knobs: turn order, randomness, pace, limits, context)
@@ -206,8 +231,14 @@ mimika-ai-voice-studio/
 │   │   ├── MenuBarContent.swift       (MenuBarExtra: read-aloud voice picker + Stop + reopen)
 │   │   ├── ReadAloudOnboardingView.swift (one-time sheet: shortcut-setup deep-link to System Settings)
 │   │   ├── AppSettingsView.swift
+│   │   ├── AppSettingsView+LocalLLM.swift     (endpoint section UI)
+│   │   ├── AppSettingsView+ModelLoading.swift (list / load / eject / test connection)
 │   │   ├── VoiceChangerSheet.swift
 │   │   ├── VoiceManagerView.swift
+│   │   ├── VoiceManagerView+Import.swift      (drop zone, save preset, voice from video)
+│   │   ├── VoiceManagerView+Enhancement.swift (Enhancement Studio)
+│   │   ├── VoiceManagerView+Orphans.swift     (Recover from Disk)
+│   │   ├── VoiceManagerView+Playback.swift    (audio previews)
 │   │   ├── SpeakerIsolatorSheet.swift
 │   │   ├── DemucsModelManagerSheet.swift          (Manage Separation Models sub-sheet)
 │   │   ├── PromptManagerSheet.swift
@@ -217,7 +248,8 @@ mimika-ai-voice-studio/
 │   │       ├── DiarizationSettingsPanel.swift
 │   │       ├── SeparationProgressLabel.swift      (formats .separatingSources for workingLabel)
 │   │       ├── SeparationStatusBanner.swift       (yellow soft-fallback banner)
-│   │       └── SpeakerRow.swift
+│   │       ├── SpeakerRow.swift
+│   │       └── SpeakerIsolatorFooter.swift       (progress / isolate / export bar)
 │   ├── Components/
 │   │   ├── ActivePromptPicker.swift
 │   │   ├── AudioPlayer.swift
@@ -241,6 +273,8 @@ mimika-ai-voice-studio/
 │   │   └── Theme.swift
 │   ├── Networking/
 │   │   ├── LocalLLMClient.swift      (OpenAI-compatible local endpoint)
+│   │   ├── LocalLLMClient+Chat.swift   (streaming + one-shot chat completions)
+│   │   ├── LocalLLMClient+Errors.swift (short, safe connection errors)
 │   │   ├── AnthropicMessagesClient.swift (native Claude /v1/messages; structured-outputs JSON)
 │   │   ├── Conductor.swift           (pure, nonisolated turn-taking: mention override + round-robin/weighted)
 │   │   ├── DirectorPrompt.swift      (builds the "who speaks next?" director request)
@@ -294,7 +328,7 @@ The two stores are surfaced together in pickers but managed separately. **Voices
 - Use `// MARK:` for every class, struct, extension, and meaningful function group
 - Don't delete comments; you may update them
 - Modern UI elements only — sane defaults from SwiftUI, no AppKit hacks unless required
-- Keep files under **400 lines**; refactor when they approach this limit (move helpers into extensions or sibling files). Matches AGENTS.md and the user-global CLAUDE.md.
+- Keep files under **400 lines** (move helpers into extensions or sibling files). Up to **500** is fine when the file does one job and a split would be awkward. Split by meaning, never by count. Matches AGENTS.md and the user-global CLAUDE.md.
 - **macOS + iOS portable** when possible; `#if os(iOS)` for UI deltas. Engine layer must stay pure (no UI imports).
 - Use Swift Concurrency (`async/await`, `AsyncStream`) — not GCD — except where AVAudioEngine taps require callbacks
 
