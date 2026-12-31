@@ -89,7 +89,7 @@ final class TextNormalizerContextTests: XCTestCase {
             ("I have 5 in my bag.", "I have five in my bag."),
             ("About 1 in 5 people agree.", "About one in five people agree."),
             ("The shelf is 5 in wide.", "The shelf is five inches wide."),
-            ("The shelf is 5 in. by 7 in.", "The shelf is five inches. by seven inches."),
+            ("The shelf is 5 in. by 7 in.", "The shelf is five inches by seven inches."),
             ("There are 50 US states.", "There are fifty U.S. states."),
             ("It was 1 v 1 all night.", "It was one versus one all night."),
             ("I bought 1 PC today.", "I bought one pc today."),
@@ -163,7 +163,63 @@ final class TextNormalizerContextTests: XCTestCase {
             ("You May 5 times try.", "You May five times try."),
             ("They March 5 miles a day.", "They March five miles a day."),
             ("It was January 2026 then.", "It was January twenty twenty-six then."),
-            ("We are open March 1-5 only.", "We are open March one-five only."),
+            ("We are open March 1-5 only.", "We are open March first to fifth only."),
+        ])
+    }
+
+    func test_monthsBeforeACountAreNotDates() {
+        check([
+            ("In August 30 million people voted.", "In August thirty million people voted."),
+            ("Last June 12 students graduated.", "Last June twelve students graduated."),
+            ("Give June 5 minutes.", "Give June five minutes."),
+            ("Does May 5 work for you?", "Does May fifth work for you?"),
+            ("On May 5 she left.", "On May fifth she left."),
+            ("The March 4 launch slipped.", "The March fourth launch slipped."),
+            ("We are open March 1\u{2013}5 only.", "We are open March first to fifth only."),
+            ("Meet me on 3/4.", "Meet me on March fourth."),
+        ])
+    }
+
+    func test_abbreviationsNearNamesAndSentenceEnds() {
+        check([
+            ("At 10 AM Dr. Smith will see you.", "At ten A.M. Doctor Smith will see you."),
+            ("At 3 PM St. Mary's opens.", "At three pm Saint Mary's opens."),
+            ("That was apt. She agreed.", "That was apt. She agreed."),
+            ("I live in Apt. 4 now.", "I live in apartment four now."),
+            ("I live on Main St. It is quiet.", "I live on Main Street. It is quiet."),
+            ("Oak Dr. is closed.", "Oak Drive is closed."),
+            ("Mount St. Helens is tall.", "Mount Saint Helens is tall."),
+            ("He works at Acme Corp. She does not.", "He works at Acme Corporation. She does not."),
+            ("The Acme Corp. Tower fell.", "The Acme Corporation Tower fell."),
+            ("The lag was in ms. The fix helped.", "The lag was in milliseconds. The fix helped."),
+            ("Give me a min. to think.", "Give me a minute to think."),
+            ("I heard the engine rev. Then it died.", "I heard the engine rev. Then it died."),
+            ("Go to irs.gov today.", "Go to irs.gov today."),
+        ])
+    }
+
+    func test_capitalsThatLookLikeUnits() {
+        check([
+            ("Use a 12V 2A adapter.", "Use a twelve volts 2A adapter."),
+            ("We have 3 HR people.", "We have three H.R. people."),
+            ("We hired 3 ML engineers.", "We hired three M.L. engineers."),
+            ("Add 5 ML of water.", "Add five milliliters of water."),
+            ("Add 2 oz. of butter.", "Add two ounces of butter."),
+            ("We have 3 in high school.", "We have three in high school."),
+            ("I was born in um, Ohio.", "I was born in um, Ohio."),
+        ])
+    }
+
+    func test_readingsFromTheReview() {
+        check([
+            ("My IV is leaking.", "My I.V. is leaking."),
+            ("It failed at 5:30:15 PM.", "It failed at five thirty fifteen pm."),
+            ("Visas for US citizens.", "Visas for U.S. citizens."),
+            ("The US GDP grew.", "The U.S. gdp grew."),
+            ("He works in IT.", "He works in I.T."),
+            ("A 1,000:1 contrast ratio.", "A one thousand to one contrast ratio."),
+            ("MM-HMM, sure.", "Uh-huh, sure."),
+            ("It costs $99999999999999999999 now.", "It costs $99999999999999999999 now."),
         ])
     }
 

@@ -191,4 +191,20 @@ final class TTSEngineFrameBudgetTests: XCTestCase {
     func test_endOfSpeech_ignoresOneWeakStep() {
         XCTAssertNil(firstEnd([-12, -9, -3, -9, -12, -4, -4]))
     }
+
+    func test_committedEnd_leavesRoomForTheTail() {
+        XCTAssertEqual(TTSEngine.committedEnd(42, step: 40, frameBudget: 100, framesAfterEOS: 3), 42)
+        // The budget ends at step 43, so an end at 42 would lose the final frame.
+        XCTAssertEqual(TTSEngine.committedEnd(42, step: 39, frameBudget: 44, framesAfterEOS: 3), 40)
+        XCTAssertEqual(TTSEngine.committedEnd(42, step: 41, frameBudget: 44, framesAfterEOS: 3), 41, "never earlier than the current step")
+    }
+
+    func test_tailFade_startsAtTheCommittedEnd() {
+        let frame = [Float](repeating: 1, count: 10)
+        XCTAssertEqual(TTSEngine.applyTailFade(frame, framesIntoTail: -1, totalTailFrames: 4), frame, "frames before the end keep full level")
+        let first = TTSEngine.applyTailFade(frame, framesIntoTail: 0, totalTailFrames: 4)
+        let last = TTSEngine.applyTailFade(frame, framesIntoTail: 3, totalTailFrames: 4)
+        XCTAssertEqual(first.first, 1)
+        XCTAssertEqual(try XCTUnwrap(last.last), 0, accuracy: 0.0001)
+    }
 }

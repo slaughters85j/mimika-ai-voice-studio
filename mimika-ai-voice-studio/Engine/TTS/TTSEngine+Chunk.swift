@@ -39,6 +39,11 @@ extension TTSEngine {
 
     // MARK: - Chunk synthesis
 
+    /// The detected end can lie a step or two ahead. Pulls it back when the frame budget would run out before the tail is played, so the last frame still carries `isFinal`. Never earlier than the current step.
+    nonisolated static func committedEnd(_ end: Int, step: Int, frameBudget: Int, framesAfterEOS: Int) -> Int {
+        max(step, min(end, frameBudget - (framesAfterEOS + 1)))
+    }
+
     /// Synthesize one text chunk through the prompt-phase + AR loop. Yields PCM frames via the caller-supplied `yield` closure rather than directly to the AsyncStream continuation — `runTextSegment` wraps `yield` with a 1-frame buffer so it can apply boundary fades to the segment's first / last frame.
     func runSynthesisChunk(
         text: String,
@@ -55,7 +60,7 @@ extension TTSEngine {
         chunkOptions.framesAfterEOS = prepared.framesAfterEosGuess + 2
 
         if K.eosTraceEnabled {
-            // Header for the trace block — text first 80 chars + the per-chunk tail-frame budget so we can correlate the step number where smoothedFire lands against the chunk length and shape.
+            // Header for the trace block — text first 80 chars + the per-chunk tail-frame budget so we can correlate the step where FIRE lands against the chunk length and shape.
             let textPreview = prepared.text.prefix(80)
             print("[EOS-TRACE] === chunk text: \"\(textPreview)\" framesAfterEOS=\(chunkOptions.framesAfterEOS) ===")
             print("[EOS-TRACE] step    logit  counter  fire")
@@ -141,9 +146,10 @@ extension TTSEngine {
             )
 
             produced = step + 1
-            // `isFinal` is a stream-wide signal — only the absolute last frame of the whole synthesize call gets it. Per-chunk EOS tails are NOT final; the stream continues with the next chunk's prompt + AR loop. `StreamingPlayer` uses isFinal to schedule its drain callback (once per `play(stream:)`), so emitting it per-chunk would fire that callback multiple times — and SingleVoiceViewModel breaks its for-await on isFinal=true. Both wrong before the gate. See plan file. Record EOS BEFORE the yield so the EOS-detection frame itself is part of the tail-fade region (rather than emitting it at full amplitude and only fading the strictly post-EOS frames). `detectedEnd` is the step `EndOfSpeechDetector` commits to. Earlier above-threshold frames (steps 32, 33 in the canonical trace) keep playing at full amplitude; the fade starts at this committed-fire step so `framesAfterEOS` counts forward from a stable point.
-            // The end can lie a step or two ahead, but never so far that the frame budget runs out before the final frame.
-            if let end = detectedEnd, eosStep == nil { eosStep = max(step, min(end, frameBudget - (chunkOptions.framesAfterEOS + 1))) }
+            // `isFinal` is a stream-wide signal — only the absolute last frame of the whole synthesize call gets it. Per-chunk EOS tails are NOT final; the stream continues with the next chunk's prompt + AR loop. `StreamingPlayer` uses isFinal to schedule its drain callback (once per `play(stream:)`), so emitting it per-chunk would fire that callback multiple times — and SingleVoiceViewModel breaks its for-await on isFinal=true. Both wrong before the gate. The tail fade starts at the committed end, so frames before it keep full level and `framesAfterEOS` counts forward from there.
+            if let end = detectedEnd, eosStep == nil {
+                eosStep = Self.committedEnd(end, step: step, frameBudget: frameBudget, framesAfterEOS: chunkOptions.framesAfterEOS)
+            }
 
             // Budget-forced EOS: if the frame budget (state capacity or maxFrames) will end the loop before a natural EOS commits, commit one now so the chunk exits through the same tail-fade ramp as a real EOS — a fade at the boundary instead of a hard cut, and the stream-wide `isFinal` still lands on the chunk's last emitted frame.
             if eosStep == nil && step >= frameBudget - (chunkOptions.framesAfterEOS + 1) {

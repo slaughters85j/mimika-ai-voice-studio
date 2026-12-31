@@ -57,8 +57,23 @@ nonisolated extension TextNormalizer {
 
     /// A house number and a street name, as in "123 Oak" before "Dr."
     private static let streetAddress = try! NSRegularExpression(
-        pattern: "\\b\\d+\\s+(?:[NSEW]\\.?\\s+)?(?:[A-Z][\\w']*\\s+){1,3}$", options: []
+        pattern: "\\b\\d+\\s+(?:[NSEW]\\.?\\s+)?(?:[A-Z][a-z][\\w']*\\s+){1,3}$", options: []
     )
+
+    /// Capitalized words that start a new sentence, so a period before one is a real stop. "Acme Corp. She left" is two sentences, and "Acme Corp. Tower" is one name.
+    private static let sentenceStarters: Set<String> = [
+        "I", "A", "An", "The", "It", "He", "She", "They", "We", "You", "There", "This", "That", "These", "Those", "Then", "But", "And", "So", "If", "When",
+        "My", "His", "Her", "Our", "Your", "Their", "What", "Who", "Why", "How", "Where", "Now", "No", "Yes", "Come", "Turn", "Go", "Please",
+    ]
+    /// These sit in front of a name, so a capital after one never starts a sentence.
+    private static let titles: Set<String> = [
+        "dr", "mr", "mrs", "ms", "prof", "gen", "gov", "sgt", "cpl", "lcpl", "lt", "col", "capt", "cmdr", "adm", "rev", "st", "mt", "vs", "no", "fig", "pt",
+    ]
+    /// Capitalized words that can come right before "St." or "Dr." without being a street name.
+    private static let notStreetNames: Set<String> = [
+        "Mount", "Port", "Fort", "East", "West", "North", "South", "Old", "New", "In", "At", "From", "To", "Near", "Visit", "On", "For", "With", "By",
+        "Hello", "Hi", "Hey", "Thanks", "Ask", "See", "Call", "Good", "Dear", "Is", "Was", "Did", "Does", "Will", "Can", "Has", "Like", "As",
+    ]
 
     /// The spoken form of one abbreviation, or nil to leave the text as it is. `raw` includes the period and `expansion` is what the table says.
     static func spokenAbbreviation(_ raw: String, expansion: String, near n: Neighbors) -> String? {
@@ -66,7 +81,7 @@ nonisolated extension TextNormalizer {
         let isAllCaps = raw == raw.uppercased()
         var spoken = expansion
         // These can sit right before a new sentence, so the period has to survive when a capital follows.
-        var mayEndSentence = key == "etc" || key == "ave" || key == "blvd"
+        var mayEndSentence = key == "etc" || key == "ave" || key == "blvd" || (!titles.contains(key) && sentenceStarters.contains(n.nextWord))
 
         if n.nextIsDigit, let numbered = abbreviationsBeforeDigit[key] {
             spoken = numbered
@@ -77,13 +92,19 @@ nonisolated extension TextNormalizer {
             case "min" where n.previousIsDigit:
                 // "5 min." is a time. The unit step speaks it, so only the stray period goes.
                 return n.endsLine || n.nextIsUppercase ? nil : String(raw.dropLast())
+            case "min" where ["a", "one", "another", "last"].contains(n.previousWord.lowercased()) && !n.nextIsDigit && n.nextWord != "of":
+                spoken = "minute"
             case "min", "max":
                 guard n.nextIsDigit || n.nextIsLowercase else { return nil }
             case "ms":
                 // "He has MS. It is hard." is not a person, but "MS. SMITH" is.
-                guard n.nextIsUppercase, !n.previousIsDigit, !isAllCaps || n.nextWord == n.nextWord.uppercased() else { return nil }
+                guard raw.first == "M", n.nextIsUppercase, !n.previousIsDigit, !isAllCaps || n.nextWord == n.nextWord.uppercased() else { return nil }
             case "gen" where ["X", "Y", "Z", "Alpha"].contains(n.nextWord):
                 spoken = "Generation"
+            case "rev":
+                guard raw.first == "R" else { return nil }
+            case "apt":
+                guard n.nextIsDigit || (n.nextIsUppercase && n.nextWord.count == 1) else { return nil }
             case "fig", "pt":
                 guard n.nextIsDigit else { return nil }
             case "mt":
@@ -92,10 +113,10 @@ nonisolated extension TextNormalizer {
                 guard n.nextIsDigit || n.previousIsDigit || monthLeadIns.contains(n.previousWord.lowercased()) else { return nil }
             case "apr" where isAllCaps, "est" where isAllCaps:
                 guard n.nextIsDigit else { return nil }
-            case "st" where !n.nextIsUppercase || followsStreetAddress(n):
+            case "st" where !n.nextIsUppercase || followsStreetAddress(n) || (followsStreetName(n) && sentenceStarters.contains(n.nextWord)):
                 spoken = "Street"
                 mayEndSentence = true
-            case "dr" where followsStreetAddress(n):
+            case "dr" where followsStreetAddress(n) || (followsStreetName(n) && (!n.nextIsUppercase || sentenceStarters.contains(n.nextWord))):
                 spoken = "Drive"
                 mayEndSentence = true
             default:
@@ -104,6 +125,12 @@ nonisolated extension TextNormalizer {
         }
         if n.endsLine || (mayEndSentence && n.nextIsUppercase) { return spoken + "." }
         return n.after.first?.isNumber == true ? spoken + " " : spoken
+    }
+
+    /// A name such as "Oak" comes right before, with no comma. Sentence openers and greetings do not count.
+    private static func followsStreetName(_ n: Neighbors) -> Bool {
+        let word = n.previousWord
+        return word.count > 2 && word != word.uppercased() && word.first?.isUppercase == true && !sentenceStarters.contains(word) && !notStreetNames.contains(word)
     }
 
     private static func followsStreetAddress(_ n: Neighbors) -> Bool {
@@ -130,9 +157,11 @@ nonisolated extension TextNormalizer {
         let words = NumberToWords.cardinal(number)
         switch unit.lowercased() {
         case "in":
-            guard let first = n.after.first, first == " " || first == "-", let next = n.next, next.isLetter || next.isNumber || next == "-" else { return nil }
+            // "5 in." with its period is always a length.
+            guard !whole.hasSuffix("."), let first = n.after.first, first == " " || first == "-", let next = n.next, next.isLetter || next.isNumber || next == "-" else { return nil }
             if inchSizedThings.contains(n.nextWord.lowercased()) { return "\(words) inch" }
             // "6 ft 2 in and" is a height.
+            if n.after.hasPrefix(" high school") { return whole }
             return inchFollowers.contains(n.nextWord.lowercased()) || ["ft", "feet", "foot"].contains(n.previousWord.lowercased()) ? nil : whole
         case "g" where unit == "G":
             return "\(words) G"
@@ -140,7 +169,12 @@ nonisolated extension TextNormalizer {
             return "\(words) million"
         case "us" where unit != "us", "pc" where unit != "pc", "ma" where unit != "mA" && unit != "ma":
             return whole
-        case "v" where n.nextIsDigit:
+        case "hr", "hrs", "min", "mins", "sec", "secs":
+            // "3 HR people" is a department.
+            return unit == unit.uppercased() ? whole : nil
+        case "ml" where unit == "ML" && n.nextIsLowercase && n.nextWord != "of":
+            return whole
+        case "v" where unit == "v" && whole.hasSuffix(" v") && n.after.first == " " && n.nextIsDigit:
             return "\(words) versus"
         case "fps" where frameRates.contains(number):
             return "\(words) frames per second"
@@ -165,6 +199,8 @@ nonisolated extension TextNormalizer {
         let key = raw.lowercased()
         if let spellings = exactUnitSpellings[key], !spellings.contains(raw) { return false }
         guard everydayUnits.contains(key) else { return true }
+        // "born in um, Ohio"
+        if key == "um", n.after.first == "," { return false }
         return unitLeadIns.contains(n.previousWord.lowercased())
     }
 
@@ -176,7 +212,7 @@ nonisolated extension TextNormalizer {
     ]
     private static let articles: Set<String> = ["a", "an", "the", "this", "that", "each", "per"]
 
-    /// Words that show "US" is the pronoun, said with force.
+    /// Words that can come before "US" when it is the pronoun, said with force.
     private static let pronounLeadIns: Set<String> = [
         "tell", "help", "give", "let", "for", "with", "of", "to", "between", "join", "show", "send", "trust", "both", "all", "about",
     ]
@@ -186,14 +222,29 @@ nonisolated extension TextNormalizer {
         "department", "team", "guy", "guys", "support", "security", "admin", "staff", "manager", "professional", "specialist", "consultant",
     ]
 
+    /// Small words that can follow the pronoun. Any other word means the country, as in "visas for US citizens".
+    private static let pronounFollowers: Set<String> = [
+        "and", "or", "but", "that", "if", "when", "to", "in", "on", "at", "now", "the", "a", "as", "because", "what", "how", "why", "who", "where",
+        "is", "was", "this", "here", "there", "again", "more", "all", "not", "alone", "too", "about", "out", "up", "down", "back", "from", "with",
+    ]
+
+    private static func isCountry(_ n: Neighbors) -> Bool {
+        let before = n.previousWord
+        // "The US GDP" has a capital neighbor and is not shouting.
+        if before != before.uppercased(), articles.contains(before.lowercased()) || before == "in" { return true }
+        if n.isShouting { return false }
+        guard pronounLeadIns.contains(before.lowercased()) else { return true }
+        return n.nextIsLowercase && !pronounFollowers.contains(n.nextWord)
+    }
+
     static func isDomainTerm(_ term: String, near n: Neighbors) -> Bool {
         if everydayTerms.contains(term) {
             let word = n.previousWord
             return articles.contains(word.lowercased()) && (word.count == 1 || word != word.uppercased()) && !n.isShouting
         }
         switch term {
-        case "US": return !n.isShouting && !pronounLeadIns.contains(n.previousWord.lowercased())
-        case "IT": return techFollowers.contains(n.nextWord.lowercased())
+        case "US": return isCountry(n)
+        case "IT": return techFollowers.contains(n.nextWord.lowercased()) || (n.previousWord == "in" && n.nextWord.isEmpty)
         default: return true
         }
     }
@@ -201,8 +252,12 @@ nonisolated extension TextNormalizer {
     /// Words that show "IV" is a drip and not independent verification.
     private static let dripFollowers: Set<String> = ["drip", "bag", "line", "fluid", "fluids", "needle", "pole", "antibiotics"]
 
+    private static let dripLeadIns: Set<String> = [
+        "an", "my", "his", "her", "your", "our", "their", "another", "start", "stop", "check", "remove", "get", "give", "push", "hang", "need", "needs",
+    ]
+
     static func isDrip(_ term: String, near n: Neighbors) -> Bool {
-        term == "IV" && (n.previousWord.lowercased() == "an" || dripFollowers.contains(n.nextWord.lowercased()))
+        term == "IV" && (dripLeadIns.contains(n.previousWord.lowercased()) || dripFollowers.contains(n.nextWord.lowercased()))
     }
 
     // MARK: - Roman numerals
@@ -220,32 +275,33 @@ nonisolated extension TextNormalizer {
         "Alexander", "Catherine", "Nicholas", "Napoleon", "Frederick", "Leo", "Gregory", "Innocent", "Ramses", "Ptolemy", "Mary",
     ]
 
-    /// A capitalized word has to come first. The article check keeps "An IV" and "The IV" out.
+    /// A capitalized word has to come first. "The IV team" and "My IV" are left for the domain step.
     static func expandRomanNumerals(_ text: String) -> String {
         replace(text, romanPattern) { m, s in
             let whole = group(m, 0, in: s) ?? ""
-            guard let name = group(m, 1, in: s), let value = group(m, 2, in: s).flatMap({ romanNumerals[$0] }),
-                  !articles.contains(name.lowercased()) else { return whole }
-            return regnalNames.contains(name) ? "\(name) the \(NumberToWords.ordinal(value))" : "\(name) \(NumberToWords.cardinal(value))"
+            guard let name = group(m, 1, in: s), let value = group(m, 2, in: s).flatMap({ numeral in romanNumerals[numeral].map { (numeral: numeral, number: $0) } }),
+                  !articles.contains(name.lowercased()), !isDrip(value.numeral, near: Neighbors(m.range(at: 2), in: s)) else { return whole }
+            return regnalNames.contains(name) ? "\(name) the \(NumberToWords.ordinal(value.number))" : "\(name) \(NumberToWords.cardinal(value.number))"
         }
     }
 
     // MARK: - Clock times with am and pm
 
     private static let clockPattern = try! NSRegularExpression(
-        pattern: "(?<![\\w.:$€£])(1[0-2]|0?[1-9])(?::([0-5]\\d))?\\s*([ap]m)\\b", options: .caseInsensitive
+        pattern: "(?<![\\w.:$€£])(1[0-2]|0?[1-9])(?::([0-5]\\d)(?::([0-5]\\d))?)?\\s*([ap]m)\\b", options: .caseInsensitive
     )
 
     /// "5 PM" becomes "five pm" before the unit and domain steps can call it picometers or a program manager. Morning is spelled "A.M." because the voice reads a bare "am" as the word.
     static func expandClockTimes(_ text: String) -> String {
         replace(text, clockPattern) { m, s in
-            guard let hour = group(m, 1, in: s), let suffix = group(m, 3, in: s)?.lowercased() else { return group(m, 0, in: s) ?? "" }
+            guard let hour = group(m, 1, in: s), let suffix = group(m, 4, in: s)?.lowercased() else { return group(m, 0, in: s) ?? "" }
             // At the end of a sentence the period is already there.
             let morning = Neighbors(m.range, in: s).after.first == "." ? "A.M" : "A.M."
             let half = suffix == "am" ? morning : suffix
             let spoken = NumberToWords.cardinal(hour)
-            guard let minuteText = group(m, 2, in: s), let minutes = Int(minuteText), minutes > 0 else { return "\(spoken) \(half)" }
-            return "\(spoken) \(minutes < 10 ? "oh " : "")\(NumberToWords.cardinal(minutes)) \(half)"
+            let seconds = group(m, 3, in: s).flatMap { Int($0) }.map { " \(NumberToWords.cardinal($0))" } ?? ""
+            guard let minuteText = group(m, 2, in: s), let minutes = Int(minuteText), minutes > 0 || !seconds.isEmpty else { return "\(spoken) \(half)" }
+            return "\(spoken) \(minutes < 10 ? "oh " : "")\(NumberToWords.cardinal(minutes))\(seconds) \(half)"
         }
     }
 
@@ -271,22 +327,29 @@ nonisolated extension TextNormalizer {
         }
     }
 
-    /// "May" and "March" are also verbs, so a day has to be followed by the end of a phrase or one of `dayFollowers`.
     private static let monthDayPattern = try! NSRegularExpression(
-        pattern: "\\b(" + months.joined(separator: "|") + ") (\\d{1,2})(?![\\w:/%]|[-.,]\\d)", options: []
+        pattern: "\\b(" + months.joined(separator: "|") + ") (\\d{1,2})(?:\\s?[-\u{2013}]\\s?(\\d{1,2}))?(?![\\w:/%]|[-\u{2013}.,]\\d)", options: []
     )
-    private static let dayFollowers: Set<String> = [
-        "at", "and", "or", "to", "in", "is", "was", "through", "until", "for", "the", "we", "with", "when", "if", "as", "of", "from",
+    /// Words after a number that show it counts something. "August 30 million" is not a date, and neither is "June 12 students".
+    private static let countedWords: Set<String> = [
+        "hundred", "thousand", "million", "billion", "trillion", "percent", "people", "men", "women", "children", "feet", "more", "other",
+    ]
+    /// Words that end in "s" and still follow a date, as in "January 5 is a Monday".
+    private static let dateVerbs: Set<String> = [
+        "is", "was", "has", "as", "does", "this", "works", "falls", "comes", "starts", "begins", "ends", "marks", "seems", "looks", "gets",
     ]
 
-    /// "January 5" becomes "January fifth".
+    /// "January 5" becomes "January fifth", and "March 1-5" becomes "March first to fifth".
     static func expandMonthDays(_ text: String) -> String {
         replace(text, monthDayPattern) { m, s in
             let whole = group(m, 0, in: s) ?? ""
             guard let month = group(m, 1, in: s), let day = group(m, 2, in: s).flatMap({ Int($0) }), (1...31).contains(day) else { return whole }
             let n = Neighbors(m.range, in: s)
-            if ["May", "March"].contains(month), n.nextIsLowercase, !dayFollowers.contains(n.nextWord) { return whole }
-            return "\(month) \(NumberToWords.ordinal(day))"
+            let isDescribing = articles.contains(n.previousWord.lowercased())
+            if n.nextIsLowercase, !isDescribing, !dateVerbs.contains(n.nextWord), countedWords.contains(n.nextWord) || n.nextWord.hasSuffix("s") { return whole }
+            let start = "\(month) \(NumberToWords.ordinal(day))"
+            guard let last = group(m, 3, in: s).flatMap({ Int($0) }) else { return start }
+            return (1...31).contains(last) ? "\(start) to \(NumberToWords.ordinal(last))" : whole
         }
     }
 
@@ -296,13 +359,17 @@ nonisolated extension TextNormalizer {
     /// Two numbers with a slash are a fraction only when they look like one. "24/7", "9/11", "50/50" and "12/25" are read as two numbers.
     static func spokenSlashPair(_ num: Int, _ den: Int, near n: Neighbors) -> String {
         let pair = "\(NumberToWords.cardinal(num)) \(NumberToWords.cardinal(den))"
-        let isRating = [5, 10, 100].contains(den) && num < den
+        // "Meet me on 3/4" is a date.
+        if ["on", "until", "since"].contains(n.previousWord.lowercased()), n.nextWord != "of", (1...12).contains(num), (1...31).contains(den) {
+            return "\(months[num - 1]) \(NumberToWords.ordinal(den))"
+        }
+        let isRating = [5, 10, 100].contains(den) && num < den && n.nextWord != "scale"
             && (n.nextWord.lowercased().hasPrefix("star") || ratingLeadIns.contains(n.previousWord.lowercased()))
         if isRating { return "\(NumberToWords.cardinal(num)) out of \(NumberToWords.cardinal(den))" }
         if num == den {
             return [5, 10, 100].contains(num) ? "\(NumberToWords.cardinal(num)) out of \(NumberToWords.cardinal(den))" : pair
         }
-        let isProper = num > 0 && num < den && ((2...10).contains(den) || [12, 16, 32, 64, 100, 1000].contains(den) || (num == 1 && den % 5 == 0))
+        let isProper = num > 0 && num < den && ((2...10).contains(den) || [12, 16, 32, 64, 100].contains(den) || (num == 1 && den % 5 == 0))
         let isImproper = num > den && num <= 9 && (2...8).contains(den)
         guard isProper || isImproper else { return pair }
 
@@ -332,10 +399,10 @@ nonisolated extension TextNormalizer {
         // "$20/month"
         ("([$€£][\\d.]+)/(?=[A-Za-z])", "$1 per "),
         // "5:30:15" keeps its first colon for the time step.
-        ("(?<![\\w:.])(\\d{1,2}:\\d{2}):(\\d{2})(?![\\w:])", "$1 $2"),
+        ("(?<![\\w:.])(\\d{1,2}:\\d{2}):(\\d{2})(?![\\w:]|\\s*[AaPp][Mm]\\b)", "$1 $2"),
         // "John 3:5" is a verse, and any other "16:9" is a ratio.
-        ("(?<=[A-Z][a-z]{2,15} )(\\d{1,3}):(\\d)(?![\\w:])", "$1 $2"),
-        ("(?<![\\w:.])(\\d{1,4}):(\\d)(?![\\w:])", "$1 to $2"),
+        ("(?<=[A-Z][a-z]{2,15} )(\\d{1,3}):(\\d|\\d{3})(?![\\w:])", "$1 $2"),
+        ("(?<![\\w:.])(\\d{1,6}):(\\d|\\d{3})(?![\\w:])", "$1 to $2"),
     ]
 
     static func expandAttachedSigns(_ text: String) -> String {

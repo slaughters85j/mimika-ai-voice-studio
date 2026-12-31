@@ -207,6 +207,6 @@ extension TextNormalizer {
         "CDMA": "code division multiple access",
         // Everyday initials. Several of these are also units in another case.
         "ML": "M.L.", "DB": "D.B.", "MS": "M.S.", "ATM": "A.T.M.", "PPT": "P.P.T.",
-        "APR": "A.P.R.", "US": "U.S.", "USS": "U.S.S.", "IT": "I.T.", "AI": "A.I.",
+        "APR": "A.P.R.", "US": "U.S.", "USS": "U.S.S.", "IT": "I.T.", "AI": "A.I.", "HR": "H.R.", "SEC": "S.E.C.",
     ]
 }

@@ -32,7 +32,7 @@ extension TTSEngine {
 
     /// Apply a linear fade ramp across a slice of a multi-frame tail region to the supplied frame's samples. Used by the AR loop to taper the EOS frame + post-EOS tail across multiple PCMFrame yields. The total ramp spans `totalTailFrames * samples.count` samples — gain is 1.0 at sample 0 of the EOS frame and 0.0 at the last sample of the final tail frame; everything between linearly interpolates.
     ///
-    ///   * `framesIntoTail` — index of this frame within the tail region. 0 = the EOS-detection frame itself.
+    ///   * `framesIntoTail` — index of this frame within the tail region. 0 = the committed end of speech. A negative index is before the tail and changes nothing.
     ///   * `totalTailFrames` — total frame count in the tail region. `framesAfterEOS + 1` (EOS frame + N trailing).
     ///
     /// Returns input unchanged if `totalTailFrames <= 1` or the frame index is out of range.
