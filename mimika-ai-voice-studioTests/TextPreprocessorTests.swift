@@ -6,7 +6,7 @@
 //   - whitespace collapse
 //   - terminal punctuation guarantee
 //   - first-character capitalization
-//   - 8-space pad for short prompts
+//   - the short lead-in of spaces, which differs from Python on purpose
 //   - frames-after-EOS guess based on word count
 
 import XCTest
@@ -24,12 +24,12 @@ final class TextPreprocessorTests: XCTestCase {
     func test_collapsesNewlinesAndDoubleSpaces() {
         let result = TextPreprocessor.prepareTextPrompt("Hello\nworld,  this  is  a  test.")
         XCTAssertNotNil(result)
-        // Newlines and double-spaces should be gone. Note the leading pad here would only kick in if word count < 5, which this isn't.
+        // Newlines and double-spaces should be gone.
         XCTAssertEqual(result?.text, "Hello world, this is a test.")
     }
 
     func test_collapsesRunsOfWhitespace() {
-        // We collapse any run of whitespace to a single space — stronger than Python's single-pass `replace("  ", " ")`, but the segment-level normalizer has already collapsed whitespace before chunks reach this stage, so the difference doesn't matter in practice. Use a 5+ word phrase to avoid the short-prompt pad.
+        // We collapse any run of whitespace to a single space — stronger than Python's single-pass `replace("  ", " ")`, but the segment-level normalizer has already collapsed whitespace before chunks reach this stage, so the difference doesn't matter in practice.
         let result = TextPreprocessor.prepareTextPrompt("Hi   there this is a longer phrase.")
         XCTAssertEqual(result?.text, "Hi there this is a longer phrase.")
     }
@@ -38,7 +38,7 @@ final class TextPreprocessorTests: XCTestCase {
 
     func test_capitalizesFirstLetter() {
         let result = TextPreprocessor.prepareTextPrompt("hello world this is a longer test sentence.")
-        XCTAssertEqual(result?.text.first, "H")
+        XCTAssertEqual(result?.text.trimmingCharacters(in: .whitespaces).first, "H")
     }
 
     func test_leavesAlreadyCapitalizedAlone() {
@@ -49,7 +49,7 @@ final class TextPreprocessorTests: XCTestCase {
     func test_handlesNonLetterFirstChar() {
         // Quote-prefixed lines shouldn't crash the capitalize logic.
         let result = TextPreprocessor.prepareTextPrompt("\"hello\" world this is a longer phrase.")
-        XCTAssertEqual(result?.text.first, "\"")
+        XCTAssertEqual(result?.text.trimmingCharacters(in: .whitespaces).first, "\"")
     }
 
     // MARK: - Terminal punctuation
@@ -70,24 +70,18 @@ final class TextPreprocessorTests: XCTestCase {
         XCTAssertEqual(result?.text.last, ".")
     }
 
-    // MARK: - Short-prompt pad
+    // MARK: - Lead-in
 
-    func test_shortPromptGetsEightLeadingSpaces() {
-        // "Hi." is 1 word — should be padded.
-        let result = TextPreprocessor.prepareTextPrompt("Hi.")
-        XCTAssertEqual(result?.text, "        Hi.")
+    func test_oneWordOpenerGetsTwoSpaces() {
+        XCTAssertEqual(TextPreprocessor.prepareTextPrompt("Wait. Did you hear that?")?.text, "  Wait. Did you hear that?")
+        XCTAssertEqual(TextPreprocessor.prepareTextPrompt("Why? Nobody else would do it.")?.text, "  Why? Nobody else would do it.")
     }
 
-    func test_fourWordPromptStillGetsPadded() {
-        // 4 words — <5 → padded.
-        let result = TextPreprocessor.prepareTextPrompt("This is a test.")
-        XCTAssertEqual(result?.text, "        This is a test.")
-    }
-
-    func test_fiveWordPromptDoesNotGetPadded() {
-        // 5 words — not padded.
-        let result = TextPreprocessor.prepareTextPrompt("This is a small test sentence.")
-        XCTAssertEqual(result?.text, "This is a small test sentence.")
+    func test_otherChunksGetNoLeadIn() {
+        // Short lines came out twice with a lead-in, and longer passages repeated a sentence.
+        for line in ["Hi.", "Right.", "No. Stop it.", "This is a small test sentence.", "Test two. Hello world, here we go."] {
+            XCTAssertEqual(TextPreprocessor.prepareTextPrompt(line)?.text, line)
+        }
     }
 
     // MARK: - frames_after_eos_guess

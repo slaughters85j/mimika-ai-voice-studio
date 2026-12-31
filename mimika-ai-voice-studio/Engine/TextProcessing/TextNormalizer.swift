@@ -15,7 +15,7 @@ nonisolated enum TextNormalizer {
     static func normalize(_ text: String) -> String {
         // Emoji first (Character-level) so ZWJ families / flags leave as whole clusters before smart-punct strips ZWJ alone and leaves debris.
         var t = stripEmojis(text)
-        // Smart-punctuation normalization runs next. The SentencePiece tokenizer maps ASCII apostrophes / quotes / hyphens / ellipsis to single canonical pieces; the Unicode "smart" equivalents byte-fallback into 3-4 separate tokens (e.g. curly `’` → `<0xE2><0x80><0x99>`), which the model wasn't trained on and reliably distorts on. This is the most common source of "every contraction sounds garbled" reports because macOS smart-quote substitution + LLM-generated scripts (AI Writer) emit curly punctuation by default. Cheap fix here, audible improvement everywhere downstream.
+        // Heights, then smart-punctuation normalization. Heights need their quote marks, and this step strips them. The SentencePiece tokenizer maps ASCII apostrophes / quotes / hyphens / ellipsis to single canonical pieces; the Unicode "smart" equivalents byte-fallback into 3-4 separate tokens (e.g. curly `’` → `<0xE2><0x80><0x99>`), which the model wasn't trained on and reliably distorts on. This is the most common source of "every contraction sounds garbled" reports because macOS smart-quote substitution + LLM-generated scripts (AI Writer) emit curly punctuation by default. Cheap fix here, audible improvement everywhere downstream.
         t = expandHeights(t)
         t = normalizeSmartPunctuation(t)
         // Ellipsis: now handled above (curly … → "...") and otherwise passed through. The Python reference uses `...` as an end-of-sentence token inside its SentencePiece-based chunker and the model handles it correctly. Earlier versions substituted `...` → `,` (broke chunking) or `. ` (broke token semantics) to work around audio distortion; that distortion is now believed to be a CoreML/sampler/token-feeding bug rather than something text normalization can fix, so we stop masking it.
@@ -41,6 +41,7 @@ nonisolated enum TextNormalizer {
         t = expandAttachedSigns(t)
         t = expandClockTimes(t)
         t = expandDates(t)
+        t = expandMonthDays(t)
         t = expandDottedAndPhoneNumbers(t)
         t = expandRomanNumerals(t)
         t = replace(t, currencyMagnitudePattern) { m, s in expandCurrencyMagnitude(m, in: s) }
@@ -92,7 +93,7 @@ nonisolated enum TextNormalizer {
     private static let unitKeysSorted = units.keys.sorted { $0.count > $1.count }
 
     private static let unitPattern = try! NSRegularExpression(
-        pattern: "(\\d+(?:\\.\\d+)?)\\s*(" + unitKeysSorted.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|") + ")\\b",
+        pattern: "(\\d+(?:\\.\\d+)?)\\s*(" + unitKeysSorted.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|") + ")\\b(?:\\.(?=\\s(?-i:[a-z])))?",
         options: .caseInsensitive
     )
 
@@ -104,7 +105,7 @@ nonisolated enum TextNormalizer {
     )
 
     private static let abbrevPattern = try! NSRegularExpression(
-        pattern: "\\b(" + abbreviations.keys.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|") + ")(?![A-Za-z])",
+        pattern: "(?<![\\w.@/])(" + abbreviations.keys.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|") + ")(?![A-Za-z])",
         options: .caseInsensitive
     )
 
@@ -213,7 +214,7 @@ nonisolated enum TextNormalizer {
 
     private static func expandCurrency(_ m: NSTextCheckingResult, in s: String) -> String {
         guard let symStr = group(m, 1, in: s), let amtStr = group(m, 2, in: s),
-              let sym = symStr.first, let amount = Double(amtStr) else {
+              let sym = symStr.first, let amount = Double(amtStr), amount < 1e15 else {
             return group(m, 0, in: s) ?? ""
         }
         let (singular, plural) = currencyNames[sym] ?? ("unit", "units")
@@ -336,6 +337,9 @@ nonisolated enum TextNormalizer {
     private static let pronunciationFixes: [(pattern: NSRegularExpression, replacement: String)] = {
         let pairs: [(String, String)] = [
             ("\\bCaptain\\b", "Kaptin"),
+            // No voice can hum. In an audio check of eight spellings in six voices, "Mm-hmm" came out as "man", "moo" or silence.
+            ("\\bM(?i:(?:m+[- ]?h|h)m+)\\b", "Uh-huh"),
+            ("\\bm(?i:(?:m+[- ]?h|h)m+)\\b", "uh-huh"),
         ]
         return pairs.compactMap { (pat, rep) in
             guard let regex = try? NSRegularExpression(pattern: pat, options: []) else { return nil }

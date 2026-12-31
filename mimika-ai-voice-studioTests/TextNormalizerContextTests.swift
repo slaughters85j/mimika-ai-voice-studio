@@ -25,7 +25,7 @@ final class TextNormalizerContextTests: XCTestCase {
             ("Thanks, Max. See you soon.", "Thanks, Max. See you soon."),
             ("Set a max. of 20 people.", "Set a maximum of twenty people."),
             ("Say hi to Jan. She missed you.", "Say hi to Jan. She missed you."),
-            ("We met on Jan. 5 in the snow.", "We met on January five in the snow."),
+            ("We met on Jan. 5 in the snow.", "We met on January fifth in the snow."),
             ("It opened in Jan. and closed in Mar. of that year.", "It opened in January and closed in March of that year."),
             ("Wait 5 min. before you eat.", "Wait five minutes before you eat."),
             ("It took 5 ms. Then it stopped.", "It took five milliseconds. Then it stopped."),
@@ -59,7 +59,9 @@ final class TextNormalizerContextTests: XCTestCase {
     func test_unitsThatAreAlsoWords() {
         check([
             ("Um, I think so.", "Um, I think so."),
-            ("Mm-hmm, that is good.", "Mm-hmm, that is good."),
+            ("Mm-hmm, that is good.", "Uh-huh, that is good."),
+            ("Well, mhm, I guess.", "Well, uh-huh, I guess."),
+            ("Mm, that is good.", "Mm, that is good."),
             ("Ma, where is my hat?", "Ma, where is my hat?"),
             ("She is a great gal.", "She is a great gal."),
             ("We watched the Wizard of Oz.", "We watched the Wizard of Oz."),
@@ -87,7 +89,7 @@ final class TextNormalizerContextTests: XCTestCase {
             ("I have 5 in my bag.", "I have five in my bag."),
             ("About 1 in 5 people agree.", "About one in five people agree."),
             ("The shelf is 5 in wide.", "The shelf is five inches wide."),
-            ("The shelf is 5 in. by 7 in.", "The shelf is five inches. by seven inches."),
+            ("The shelf is 5 in. by 7 in.", "The shelf is five inches by seven inches."),
             ("There are 50 US states.", "There are fifty U.S. states."),
             ("It was 1 v 1 all night.", "It was one versus one all night."),
             ("I bought 1 PC today.", "I bought one pc today."),
@@ -151,6 +153,73 @@ final class TextNormalizerContextTests: XCTestCase {
             ("Use 3/4 of it.", "Use three quarters of it."),
             ("Make 3/2 of it.", "Make three halves of it."),
             ("Due on 7/4/2026 at noon.", "Due on July fourth, twenty twenty-six at noon."),
+        ])
+    }
+
+    func test_monthDays() {
+        check([
+            ("It was January 5, 2026 then.", "It was January fifth, twenty twenty-six then."),
+            ("Come on May 5 at noon.", "Come on May fifth at noon."),
+            ("You May 5 times try.", "You May five times try."),
+            ("They March 5 miles a day.", "They March five miles a day."),
+            ("It was January 2026 then.", "It was January twenty twenty-six then."),
+            ("We are open March 1-5 only.", "We are open March first to fifth only."),
+        ])
+    }
+
+    func test_monthsBeforeACountAreNotDates() {
+        check([
+            ("In August 30 million people voted.", "In August thirty million people voted."),
+            ("Last June 12 students graduated.", "Last June twelve students graduated."),
+            ("Give June 5 minutes.", "Give June five minutes."),
+            ("Does May 5 work for you?", "Does May fifth work for you?"),
+            ("On May 5 she left.", "On May fifth she left."),
+            ("The March 4 launch slipped.", "The March fourth launch slipped."),
+            ("We are open March 1\u{2013}5 only.", "We are open March first to fifth only."),
+            ("Meet me on 3/4.", "Meet me on March fourth."),
+        ])
+    }
+
+    func test_abbreviationsNearNamesAndSentenceEnds() {
+        check([
+            ("At 10 AM Dr. Smith will see you.", "At ten A.M. Doctor Smith will see you."),
+            ("At 3 PM St. Mary's opens.", "At three pm Saint Mary's opens."),
+            ("That was apt. She agreed.", "That was apt. She agreed."),
+            ("I live in Apt. 4 now.", "I live in apartment four now."),
+            ("I live on Main St. It is quiet.", "I live on Main Street. It is quiet."),
+            ("Oak Dr. is closed.", "Oak Drive is closed."),
+            ("Mount St. Helens is tall.", "Mount Saint Helens is tall."),
+            ("He works at Acme Corp. She does not.", "He works at Acme Corporation. She does not."),
+            ("The Acme Corp. Tower fell.", "The Acme Corporation Tower fell."),
+            ("The lag was in ms. The fix helped.", "The lag was in milliseconds. The fix helped."),
+            ("Give me a min. to think.", "Give me a minute to think."),
+            ("I heard the engine rev. Then it died.", "I heard the engine rev. Then it died."),
+            ("Go to irs.gov today.", "Go to irs.gov today."),
+        ])
+    }
+
+    func test_capitalsThatLookLikeUnits() {
+        check([
+            ("Use a 12V 2A adapter.", "Use a twelve volts 2A adapter."),
+            ("We have 3 HR people.", "We have three H.R. people."),
+            ("We hired 3 ML engineers.", "We hired three M.L. engineers."),
+            ("Add 5 ML of water.", "Add five milliliters of water."),
+            ("Add 2 oz. of butter.", "Add two ounces of butter."),
+            ("We have 3 in high school.", "We have three in high school."),
+            ("I was born in um, Ohio.", "I was born in um, Ohio."),
+        ])
+    }
+
+    func test_readingsFromTheReview() {
+        check([
+            ("My IV is leaking.", "My I.V. is leaking."),
+            ("It failed at 5:30:15 PM.", "It failed at five thirty fifteen pm."),
+            ("Visas for US citizens.", "Visas for U.S. citizens."),
+            ("The US GDP grew.", "The U.S. gdp grew."),
+            ("He works in IT.", "He works in I.T."),
+            ("A 1,000:1 contrast ratio.", "A one thousand to one contrast ratio."),
+            ("MM-HMM, sure.", "Uh-huh, sure."),
+            ("It costs $99999999999999999999 now.", "It costs $99999999999999999999 now."),
         ])
     }
 
