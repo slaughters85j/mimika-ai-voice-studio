@@ -339,6 +339,10 @@ The two stores are surfaced together in pickers but managed separately. **Voices
 - Unit tests live in `mimika-ai-voice-studioTests/`, UI tests in `mimika-ai-voice-studioUITests/`
 - If Xcode generated `pocket_tts_macosTests.swift` using Swift Testing (`import Testing`, `@Test` funcs), **rewrite it to XCTest** (`import XCTest`, `final class … : XCTestCase`, `func testFoo()`) on first touch
 - Engine-layer tests (`TTSEngine`, `Tokenizer`, `VoiceLoader`) belong in unit tests; visible-flow tests (text → audio plays) belong in UI tests
+- **Audio checks use GPT-6.3 Astra through the outside voice** (the `codex` skill, model `gpt-6.3-astra`, on John's subscription, so no API key). It hears audio directly. Use it when a change can alter how speech sounds, such as text normalization, pronunciation, fades, levels or a voice model.
+  - Render the test lines to a WAV file in the scratchpad, never to the speakers. Run `codex exec -s read-only` in that folder and name the file. Tell it to use its own hearing, with no transcription tools, and to say so if it could not hear the clip. Ask the model to write down what it hears before it sees the expected text, then compare the two. Keep the expected text out of the folder and the prompt.
+  - Send only test lines in a stock voice. Never send John's saved voices, recordings or chats to OpenAI without asking first.
+  - It is a check by ear, not a unit test. Keep it out of the XCTest bundle, and report anything it was unsure about.
 
 ### SwiftData persistence
 
