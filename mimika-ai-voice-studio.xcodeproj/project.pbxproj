@@ -166,6 +166,7 @@
 		D53CE6832FD2FADC0071832E /* MultiSpeakerRevoicerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53CE6322FD2FADC0071832E /* MultiSpeakerRevoicerTests.swift */; };
 		D53CE6842FD2FADC0071832E /* TextInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53CE58C2FD2FADC0071832E /* TextInput.swift */; };
 		D53CE6852FD2FADC0071832E /* TextNormalizerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53CE63F2FD2FADC0071832E /* TextNormalizerTests.swift */; };
+		0863C1D0FB2A87343A747632 /* TextNormalizerContextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42C480D1CD5CD276BF98D01F /* TextNormalizerContextTests.swift */; };
 		D53CE6862FD2FADC0071832E /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53CE6032FD2FADC0071832E /* ContentView.swift */; };
 		50ADCC4F534EE4C130E4ACAF /* ContentView+Setup.swift in Sources */ = {isa = PBXBuildFile; fileRef = D821445730F04F53E91A82E8 /* ContentView+Setup.swift */; };
 		591C24B37DD0F0AEFEA7A22C /* ContentView+ToolSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442E70E6A19BEF5C000452E7 /* ContentView+ToolSheets.swift */; };
@@ -173,6 +174,7 @@
 		D53CE6872FD2FADC0071832E /* SpeakerRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53CE5F22FD2FADC0071832E /* SpeakerRow.swift */; };
 		265D872BD818407AE924EA38 /* SpeakerIsolatorFooter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FF5AC4AB3E735EA0B226A8F /* SpeakerIsolatorFooter.swift */; };
 		D53CE6882FD2FADC0071832E /* TextNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D53CE5BB2FD2FADC0071832E /* TextNormalizer.swift */; };
+		338C45B395D9E36527A360B9 /* TextNormalizer+Context.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B0B7B0963F12964F4BDA00C /* TextNormalizer+Context.swift */; };
 		5D594700A447EDD60D910A0D /* TextNormalizer+Pauses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97694EC188EC781251A49594 /* TextNormalizer+Pauses.swift */; };
 		7907990E547E0FF9035F8325 /* TextNormalizer+SmartPunctuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3C795340ECA2AC3ED883A9F /* TextNormalizer+SmartPunctuation.swift */; };
 		C02C8ADFDF98931F110B5A9F /* TextNormalizer+Stripping.swift in Sources */ = {isa = PBXBuildFile; fileRef = F538B0EE6B078F3E5E0C950B /* TextNormalizer+Stripping.swift */; };
@@ -509,6 +511,7 @@
 		D53CE5B92FD2FADC0071832E /* NumberToWords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberToWords.swift; sourceTree = "<group>"; };
 		D53CE5BA2FD2FADC0071832E /* SilencePreservingScriptBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SilencePreservingScriptBuilder.swift; sourceTree = "<group>"; };
 		D53CE5BB2FD2FADC0071832E /* TextNormalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextNormalizer.swift; sourceTree = "<group>"; };
+		4B0B7B0963F12964F4BDA00C /* TextNormalizer+Context.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TextNormalizer+Context.swift"; sourceTree = "<group>"; };
 		97694EC188EC781251A49594 /* TextNormalizer+Pauses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TextNormalizer+Pauses.swift"; sourceTree = "<group>"; };
 		E3C795340ECA2AC3ED883A9F /* TextNormalizer+SmartPunctuation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TextNormalizer+SmartPunctuation.swift"; sourceTree = "<group>"; };
 		F538B0EE6B078F3E5E0C950B /* TextNormalizer+Stripping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TextNormalizer+Stripping.swift"; sourceTree = "<group>"; };
@@ -645,6 +648,7 @@
 		D53CE63D2FD2FADC0071832E /* SpeakerIsolatorViewModelSeparationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerIsolatorViewModelSeparationTests.swift; sourceTree = "<group>"; };
 		D53CE63E2FD2FADC0071832E /* StreamingPlaybackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamingPlaybackTests.swift; sourceTree = "<group>"; };
 		D53CE63F2FD2FADC0071832E /* TextNormalizerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextNormalizerTests.swift; sourceTree = "<group>"; };
+		42C480D1CD5CD276BF98D01F /* TextNormalizerContextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextNormalizerContextTests.swift; sourceTree = "<group>"; };
 		D53CE6402FD2FADC0071832E /* TextPreprocessorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextPreprocessorTests.swift; sourceTree = "<group>"; };
 		D53CE6412FD2FADC0071832E /* TimelineAlignedRendererGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineAlignedRendererGateTests.swift; sourceTree = "<group>"; };
 		D53CE6422FD2FADC0071832E /* VoiceEnhancerSoftClipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceEnhancerSoftClipTests.swift; sourceTree = "<group>"; };
@@ -862,6 +866,7 @@
 				D53CE5B92FD2FADC0071832E /* NumberToWords.swift */,
 				D53CE5BA2FD2FADC0071832E /* SilencePreservingScriptBuilder.swift */,
 				D53CE5BB2FD2FADC0071832E /* TextNormalizer.swift */,
+				4B0B7B0963F12964F4BDA00C /* TextNormalizer+Context.swift */,
 				97694EC188EC781251A49594 /* TextNormalizer+Pauses.swift */,
 				E3C795340ECA2AC3ED883A9F /* TextNormalizer+SmartPunctuation.swift */,
 				F538B0EE6B078F3E5E0C950B /* TextNormalizer+Stripping.swift */,
@@ -1221,6 +1226,7 @@
 				D53CE63D2FD2FADC0071832E /* SpeakerIsolatorViewModelSeparationTests.swift */,
 				D53CE63E2FD2FADC0071832E /* StreamingPlaybackTests.swift */,
 				D53CE63F2FD2FADC0071832E /* TextNormalizerTests.swift */,
+				42C480D1CD5CD276BF98D01F /* TextNormalizerContextTests.swift */,
 				D53CE6402FD2FADC0071832E /* TextPreprocessorTests.swift */,
 				D53CE6412FD2FADC0071832E /* TimelineAlignedRendererGateTests.swift */,
 				D53CE6422FD2FADC0071832E /* VoiceEnhancerSoftClipTests.swift */,
@@ -1502,6 +1508,7 @@
 				D53CE6872FD2FADC0071832E /* SpeakerRow.swift in Sources */,
 				265D872BD818407AE924EA38 /* SpeakerIsolatorFooter.swift in Sources */,
 				D53CE6882FD2FADC0071832E /* TextNormalizer.swift in Sources */,
+				338C45B395D9E36527A360B9 /* TextNormalizer+Context.swift in Sources */,
 				5D594700A447EDD60D910A0D /* TextNormalizer+Pauses.swift in Sources */,
 				7907990E547E0FF9035F8325 /* TextNormalizer+SmartPunctuation.swift in Sources */,
 				C02C8ADFDF98931F110B5A9F /* TextNormalizer+Stripping.swift in Sources */,
@@ -1691,6 +1698,7 @@
 				D53CE67E2FD2FADC0071832E /* MultiTalkScriptParserTests.swift in Sources */,
 				D53CE6832FD2FADC0071832E /* MultiSpeakerRevoicerTests.swift in Sources */,
 				D53CE6852FD2FADC0071832E /* TextNormalizerTests.swift in Sources */,
+				0863C1D0FB2A87343A747632 /* TextNormalizerContextTests.swift in Sources */,
 				D53CE6892FD2FADC0071832E /* StreamingPlaybackTests.swift in Sources */,
 				D53CE68B2FD2FADC0071832E /* MultiSpeakerRevoicerSoftClippingTests.swift in Sources */,
 				D53CE6942FD2FADC0071832E /* MockSourceSeparator.swift in Sources */,

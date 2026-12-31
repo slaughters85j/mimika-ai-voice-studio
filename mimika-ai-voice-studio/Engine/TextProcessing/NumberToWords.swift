@@ -117,11 +117,11 @@ nonisolated enum NumberToWords {
             return "\(tens[n / 10])-\(ordinal(r))"
         }
         // For larger numbers: cardinal prefix + ordinal suffix
-        if n % 100 == 0 {
-            return cardinal(n / 100) + " hundredth"
-        }
         if n % 1000 == 0 {
             return cardinal(n / 1000) + " thousandth"
+        }
+        if n % 100 == 0 {
+            return cardinal(n / 100) + " hundredth"
         }
         // General case: cardinal of everything except the last group
         let r = n % 100

@@ -67,7 +67,7 @@ extension TextNormalizer {
         "SE": "S.E.", "MBSE": "M.B.S.E.",
         "SETR": "systems engineering technical review",
         "INCOSE": "in-co-see", "SOI": "system of interest",
-        "SOS": "system of systems", "SoS": "system of systems",
+        "SOS": "S.O.S.", "SoS": "system of systems",
         // SE processes & concepts
         "RVTM": "requirements verification traceability matrix",
         "RTM": "requirements traceability matrix",
@@ -205,5 +205,8 @@ extension TextNormalizer {
         "FDMA": "frequency division multiple access",
         "TDMA": "time division multiple access",
         "CDMA": "code division multiple access",
+        // Everyday initials. Several of these are also units in another case.
+        "ML": "M.L.", "DB": "D.B.", "MS": "M.S.", "ATM": "A.T.M.", "PPT": "P.P.T.",
+        "APR": "A.P.R.", "US": "U.S.", "USS": "U.S.S.", "IT": "I.T.", "AI": "A.I.",
     ]
 }

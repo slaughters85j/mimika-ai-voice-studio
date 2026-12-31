@@ -62,6 +62,12 @@ extension TextNormalizer {
         "mbps": ("megabit per second", "megabits per second"),
         "gbps": ("gigabit per second", "gigabits per second"),
         // Time
+        "hr": ("hour", "hours"),
+        "hrs": ("hour", "hours"),
+        "min": ("minute", "minutes"),
+        "mins": ("minute", "minutes"),
+        "sec": ("second", "seconds"),
+        "secs": ("second", "seconds"),
         "ms": ("millisecond", "milliseconds"),
         "ns": ("nanosecond", "nanoseconds"),
         "ps": ("picosecond", "picoseconds"),

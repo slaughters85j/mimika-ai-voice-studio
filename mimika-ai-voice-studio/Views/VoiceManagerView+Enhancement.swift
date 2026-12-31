@@ -111,7 +111,7 @@ extension VoiceManagerView {
                 ProgressView()
                     .controlSize(.small)
                     .tint(Theme.accent)
-                Text("Enhancing (denoise=\(enableDenoise ? "true" : "false"))...")
+                Text("Enhancing…")
                     .font(Theme.fontSM)
                     .foregroundStyle(Theme.textSecondary)
             }
