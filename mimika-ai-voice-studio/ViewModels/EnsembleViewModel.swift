@@ -134,7 +134,7 @@ final class EnsembleViewModel {
     private let engine: any TTSEngineProtocol
     private let player: StreamingPlayer
     let appState: AppState
-    private let session: URLSession
+    let session: URLSession
     private let runner: SpokenTurnRunner
     private let personaReasoningEffort: @MainActor () -> String?
 
@@ -170,7 +170,7 @@ final class EnsembleViewModel {
         engine: any TTSEngineProtocol,
         player: StreamingPlayer,
         appState: AppState,
-        session: URLSession = .shared,
+        session: URLSession = .llm,
         personaReasoningEffort: @escaping @MainActor () -> String? = { nil }
     ) {
         self.engine = engine

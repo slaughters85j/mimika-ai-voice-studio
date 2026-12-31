@@ -37,6 +37,12 @@ nonisolated struct SynthesisOptions: Sendable {
     init() {}
 }
 
+// MARK: - SlowSynthesis
+/// The one limit for "speech is taking too long to start". A warm model needs well under a second, so past this macOS is most likely rebuilding its GPU programs (MAVS-7). Shared by the engine's log, the idle warm-up's log and the status line.
+nonisolated enum SlowSynthesis {
+    static let limit: Duration = .seconds(2)
+}
+
 // MARK: - TTSEngineError
 enum TTSEngineError: Error, CustomStringConvertible {
     case voiceNotFound(String)
@@ -89,7 +95,7 @@ private nonisolated enum K {
     /// Persisted chunk timings (`print` is discarded outside Xcode). Pairs with StreamingPlayer's "Playback" category to tell a slow Core ML prediction apart from a stalled audio device after a long idle on macOS 27.
     static let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "com.slaughters85j.pocket-tts-macos", category: "Synthesis")
     /// A prompt phase or first CaLM step slower than this is logged as an error. Warm runs take ~100 ms and ~25 ms respectively.
-    static let slowPredictionMs = 2_000.0
+    static let slowPredictionMs = SlowSynthesis.limit / .milliseconds(1)
 }
 
 // MARK: - TTSEngine

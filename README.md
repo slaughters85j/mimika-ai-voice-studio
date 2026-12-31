@@ -118,9 +118,9 @@ Both Single Voice and Multi-Talk views have an "AI Write" button that opens an L
 
 ## Building
 
-Clone, build, run — no extra setup. The repo ships zero model weights; everything routes through `BundledMLModelManager`'s first-launch download. Six artifacts published under the `slaughters85j` HF namespace:
+Clone, build, run — no extra setup. The repo ships zero model weights; everything routes through `BundledMLModelManager`'s first-launch download. Seven artifacts from three repos under the `slaughters85j` HF namespace:
 
-  * `pocket-tts-coreml` — the four heavy Core ML mlpackages (~500 MB combined: `prompt_phase`, `calm_stateful`, `mimi_stateful`, `voice_prompt_phase`).
+  * `pocket-tts-coreml` — the four heavy Core ML mlpackages (~500 MB combined: `prompt_phase`, `calm_stateful`, `mimi_stateful`, `voice_prompt_phase`), plus the small `lavasr_denoiser` mlpackage (LavaSR's UL-UNAS denoiser).
   * `pocket-tts-stock-assets` — `tokenizer.model`, `tokenizer_vocab.json`, and the seven Kyutai voice KV state safetensors (~20 MB zipped, CC-BY 4.0).
   * `pocket-tts-voice-tools` — `lavasr_enhancer_v2.safetensors` (LavaSR enhancement) + `mimi_encoder_weights.safetensors` (voice import) (~86 MB zipped, MIT / CC-BY 4.0).
 

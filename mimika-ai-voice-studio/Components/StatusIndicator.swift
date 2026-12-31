@@ -9,6 +9,9 @@ import SwiftUI
 struct StatusIndicator: View {
     let status: SynthesisStatus
 
+    /// True once the wait passes `SlowSynthesis.limit`. The text stays neutral because the engine may also just be busy with another tab or Read Aloud.
+    @State private var isSlowToStart = false
+
     var body: some View {
         HStack(spacing: Theme.space3) {
             iconView
@@ -23,6 +26,12 @@ struct StatusIndicator: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.radius))
         .accessibilityIdentifier("single.statusIndicator")
         .accessibilityLabel(message)
+        .task(id: status) {
+            isSlowToStart = false
+            guard status == .generating else { return }
+            try? await Task.sleep(for: SlowSynthesis.limit)
+            if !Task.isCancelled { isSlowToStart = true }
+        }
     }
 
     @ViewBuilder
@@ -56,7 +65,7 @@ struct StatusIndicator: View {
     private var message: String {
         switch status {
         case .idle:        return "Ready"
-        case .generating:  return "Generating…"
+        case .generating:  return isSlowToStart ? "Getting the voice ready…" : "Generating…"
         case .streaming:   return "Streaming…"
         case .paused:      return "Paused"
         case let .complete(ttfa, total):

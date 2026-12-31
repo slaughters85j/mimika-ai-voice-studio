@@ -19,11 +19,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         !SettingsStore.load().readAloudEnabled
     }
 
-    /// Quit-while-speaking crash gate. `terminate:` ends in `exit()`, which runs MPSGraph's C++ static destructors on the main thread; if a Core ML prediction is still mid-frame on the cooperative pool at that instant, it dereferences the destroyed globals and the process SIGSEGVs (the "quit unexpectedly" dialog users saw in 1.5.4). Cancel every in-flight synthesis and wait for its current frame to finish before letting AppKit proceed. The 2 s drain cap keeps a wedged prediction from blocking quit forever — worst case is today's behavior, but rare.
+    /// Quit-while-speaking crash gate. `terminate:` ends in `exit()`, which runs MPSGraph's C++ static destructors on the main thread; if a Core ML prediction is still mid-frame on the cooperative pool at that instant, it dereferences the destroyed globals and the process SIGSEGVs (the "quit unexpectedly" dialog users saw in 1.5.4). Cancel every in-flight synthesis and wait for its current frame to finish before letting AppKit proceed. The drain returns as soon as the work ends, so a normal quit stays instant. The 15 s cap covers a prediction that is rebuilding its GPU programs after a long idle, which takes about 11 s and cannot be interrupted (MAVS-7), and still keeps a wedged one from blocking quit forever.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard SynthesisQuiescence.shared.beginShutdown() else { return .terminateNow }
         Task { @MainActor in
-            await SynthesisQuiescence.shared.drain(timeout: .seconds(2))
+            await SynthesisQuiescence.shared.drain(timeout: .seconds(15))
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater

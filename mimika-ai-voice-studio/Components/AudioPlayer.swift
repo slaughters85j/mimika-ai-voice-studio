@@ -15,6 +15,22 @@ nonisolated extension UTType {
     static let m4a: UTType = UTType(filenameExtension: "m4a", conformingTo: .audio)!
 }
 
+// MARK: - PlaybackProgress
+
+/// What a preview player shows on each tick while it plays. Shared by `AudioPlayer` and `MiniAudioPlayer`.
+nonisolated struct PlaybackProgress: Equatable {
+    let time: TimeInterval
+    let finished: Bool
+
+    /// Pausing stops the ticks, so a stopped player seen on a tick has reached the end. Do not check its time, because `AVAudioPlayer` goes back to 0 when a clip ends, which left the button stuck on pause at 0:00 (MAVS-54).
+    init(isPlaying: Bool, currentTime: TimeInterval, duration: TimeInterval) {
+        finished = !isPlaying
+        time = finished ? duration : currentTime
+    }
+}
+
+// MARK: - AudioPlayer
+
 struct AudioPlayer: View {
     /// PCM samples (24 kHz mono Float32, [-1, +1]) — the same format the engine emits and the StreamingPlayer consumed live.
     let samples: [Float]
@@ -130,9 +146,9 @@ struct AudioPlayer: View {
             isPlaying = false
             tickTask?.cancel()
         } else {
-            player.play()
-            isPlaying = true
-            startTicking()
+            // False when there is no usable output device. Ticking then would jump the slider to the end.
+            isPlaying = player.play()
+            if isPlaying { startTicking() }
         }
     }
 
@@ -151,10 +167,10 @@ struct AudioPlayer: View {
         tickTask = Task { @MainActor in
             while !Task.isCancelled {
                 if let p = avPlayer {
-                    currentTime = p.currentTime
-                    if !p.isPlaying && currentTime >= duration - 0.05 {
+                    let progress = PlaybackProgress(isPlaying: p.isPlaying, currentTime: p.currentTime, duration: duration)
+                    currentTime = progress.time
+                    if progress.finished {
                         isPlaying = false
-                        currentTime = duration
                         break
                     }
                 }

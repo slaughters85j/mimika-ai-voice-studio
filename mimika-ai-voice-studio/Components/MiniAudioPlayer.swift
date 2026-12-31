@@ -110,10 +110,7 @@ struct MiniAudioPlayer: View {
             self.avPlayer = player
             self.duration = player.duration
             // If the caller wants playback to start immediately on appear (the speaker-row button sets isPlaying=true the same frame it expands the player), kick the AVAudioPlayer here. Without this we'd need a second user click to actually hear sound.
-            if isPlaying {
-                player.play()
-                startTicking()
-            }
+            if isPlaying { start(player) }
         } catch {
             FileHandle.standardError.write(Data("MiniAudioPlayer setup failed: \(error)\n".utf8))
         }
@@ -133,13 +130,15 @@ struct MiniAudioPlayer: View {
         isPlaying.toggle()
     }
 
+    /// Play, or flip the button back when there is no usable output device. Ticking then would jump the slider to the end.
+    private func start(_ player: AVAudioPlayer) {
+        if player.play() { startTicking() } else { isPlaying = false }
+    }
+
     private func applyPlayingState(_ shouldPlay: Bool) {
         guard let player = avPlayer else { return }
         if shouldPlay {
-            if !player.isPlaying {
-                player.play()
-                startTicking()
-            }
+            if !player.isPlaying { start(player) }
         } else {
             if player.isPlaying {
                 player.pause()
@@ -163,11 +162,11 @@ struct MiniAudioPlayer: View {
         tickTask = Task { @MainActor in
             while !Task.isCancelled {
                 if let p = avPlayer {
-                    currentTime = p.currentTime
-                    if !p.isPlaying && currentTime >= duration - 0.05 {
+                    let progress = PlaybackProgress(isPlaying: p.isPlaying, currentTime: p.currentTime, duration: duration)
+                    currentTime = progress.time
+                    if progress.finished {
                         // Natural end-of-playback. Write back to the binding so the parent row's icon flips to the play glyph.
                         isPlaying = false
-                        currentTime = duration
                         break
                     }
                 }
