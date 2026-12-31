@@ -38,7 +38,7 @@ struct ClaudeSettingsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.space3) {
             Text("Claude (Anthropic API)").font(Theme.fontSMBold).foregroundStyle(Theme.textPrimary)
-            Text("Everything is off by default, so the app stays fully on this Mac. Each switch below moves one job to Claude. Speech synthesis always stays on-device.")
+            Text("Everything is off by default, so the app stays fully on this Mac. Each switch below moves one job to Claude. While a switch is on, your messages, the conversation, character details and any attached images for that job are sent to Anthropic. Speech synthesis always stays on-device.")
                 .font(Theme.fontXS)
                 .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

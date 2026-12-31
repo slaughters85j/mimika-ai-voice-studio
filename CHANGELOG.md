@@ -2,6 +2,17 @@
 
 All notable changes to Mimika (formerly Pocket TTS).
 
+## 1.5.13
+
+Speech that reads text the way people do, no more long wait after the Mac sits idle, and an optional Claude mode for Chat.
+
+- **Text is read the way people read it**: everyday words are no longer spoken as units, abbreviations or engineering terms. "The answer is no." no longer says "number", "5 pm" is a time, "1,000" is one thousand, and "24/7" is not a fraction. Dates, ratios, heights, Roman numerals, phone numbers and amounts like $5M read correctly too.
+- **No long wait after idle**: macOS drops the voice models' GPU programs after a long idle, and the next speech could take over 10 seconds to start. Mimika now keeps them ready in the background, silently. If speech is ever slow to start, the status line says so.
+- **Claude, if you want it**: App Settings can hand Ensemble cast writing, Ensemble conversations or Solo chat to Claude with your own Anthropic API key. All three are off by default, and speech always stays on your Mac.
+- **Voice levels in Chat**: a voice's saved level now applies in Solo and Ensemble, not only in Single Voice and Multi-Talk.
+- **Lighter in the background**: chat traffic no longer fills the disk cache, and connection checks stop when you leave the Chat tab.
+- **Fixes**: the preview player goes back to the play button when a clip ends, speech recovers if the audio output stalls, and Multi-Talk pause markers work in upper or lower case.
+
 ## 1.5.12
 
 Chat threads, reasoning-model support, and a round of performance fixes.
