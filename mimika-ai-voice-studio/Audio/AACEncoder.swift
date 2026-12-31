@@ -114,8 +114,8 @@ nonisolated enum AACEncoder {
     }
 }
 
-// MARK: - CompressedAudioWriter (shared internal helper)
-// Shared backend for AACEncoder and MP3Encoder. Builds one CMSampleBuffer from the input Float array and runs it through an AVAssetWriter configured for the requested format. Internal scope so MP3Encoder.swift can call in.
+// MARK: - CompressedAudioWriter
+// The AVAssetWriter backend for AACEncoder. Builds one CMSampleBuffer from the input Float array and runs it through a writer configured for the requested format.
 
 nonisolated enum CompressedAudioWriter {
 
@@ -148,6 +148,46 @@ nonisolated enum CompressedAudioWriter {
         fileType: AVFileType,
         outputSettings: [String: Any]
     ) async throws {
+        try await write(
+            interleaved: samples, channels: 1, to: url,
+            sampleRate: sampleRate, fileType: fileType, outputSettings: outputSettings
+        )
+    }
+
+    /// Stereo variant of `write(...)`. Interleaves L/R and uses the same writer, with `AVNumberOfChannelsKey: 2` in `outputSettings`. Used by the AAC `.music` stereo path for the Phase 7 stereo bed final mix + video mux.
+    static func writeStereo(
+        left: [Float],
+        right: [Float],
+        to url: URL,
+        sampleRate: Int,
+        fileType: AVFileType,
+        outputSettings: [String: Any]
+    ) async throws {
+        precondition(
+            left.count == right.count,
+            "writeStereo requires equal-length L/R " +
+            "(got L=\(left.count) R=\(right.count))"
+        )
+        var interleaved = [Float](repeating: 0, count: left.count * 2)
+        for i in 0..<left.count {
+            interleaved[2 * i] = left[i]
+            interleaved[2 * i + 1] = right[i]
+        }
+        try await write(
+            interleaved: interleaved, channels: 2, to: url,
+            sampleRate: sampleRate, fileType: fileType, outputSettings: outputSettings
+        )
+    }
+
+    /// The one path to disk. `interleaved` holds `channels` samples per frame (L0 R0 L1 R1 for stereo), the layout the AAC encoder expects.
+    private static func write(
+        interleaved: [Float],
+        channels: Int,
+        to url: URL,
+        sampleRate: Int,
+        fileType: AVFileType,
+        outputSettings: [String: Any]
+    ) async throws {
         // AVAssetWriter refuses to overwrite — clear any prior file.
         if FileManager.default.fileExists(atPath: url.path) {
             try FileManager.default.removeItem(at: url)
@@ -165,60 +205,11 @@ nonisolated enum CompressedAudioWriter {
         }
         writer.startSession(atSourceTime: .zero)
 
-        let sampleBuffer = try makeFloatSampleBuffer(samples: samples, sampleRate: sampleRate)
+        let sampleBuffer = try makeSampleBuffer(interleaved: interleaved, channels: channels, sampleRate: sampleRate)
 
         // AVAssetWriterInput backpressure: spin briefly until ready. With a single-shot append for a finite sample array this is almost never hit on macOS, but the check costs nothing.
         while !input.isReadyForMoreMediaData {
             try await Task.sleep(nanoseconds: 1_000_000)  // 1 ms
-        }
-
-        guard input.append(sampleBuffer) else {
-            throw WriterError.appendFailed(writer.error)
-        }
-        input.markAsFinished()
-
-        await finishWritingGuarded(writer)
-        if writer.status == .failed {
-            throw WriterError.writerFailed(writer.error)
-        }
-    }
-
-    /// Stereo variant of `write(...)`. Builds an interleaved L/R Float32 CMSampleBuffer and feeds it through the same AVAssetWriter dance — with `AVNumberOfChannelsKey: 2` in `outputSettings`. Used by the AAC `.music` stereo path for the Phase 7 stereo bed final mix + video mux.
-    static func writeStereo(
-        left: [Float],
-        right: [Float],
-        to url: URL,
-        sampleRate: Int,
-        fileType: AVFileType,
-        outputSettings: [String: Any]
-    ) async throws {
-        precondition(
-            left.count == right.count,
-            "writeStereo requires equal-length L/R " +
-            "(got L=\(left.count) R=\(right.count))"
-        )
-        if FileManager.default.fileExists(atPath: url.path) {
-            try FileManager.default.removeItem(at: url)
-        }
-
-        let writer = try AVAssetWriter(outputURL: url, fileType: fileType)
-        let input = AVAssetWriterInput(mediaType: .audio, outputSettings: outputSettings)
-        input.expectsMediaDataInRealTime = false
-
-        guard writer.canAdd(input) else { throw WriterError.cannotAddInput(fileType) }
-        writer.add(input)
-
-        guard writer.startWriting() else {
-            throw WriterError.writerFailed(writer.error)
-        }
-        writer.startSession(atSourceTime: .zero)
-
-        let sampleBuffer = try makeFloatStereoSampleBuffer(
-            left: left, right: right, sampleRate: sampleRate
-        )
-
-        while !input.isReadyForMoreMediaData {
-            try await Task.sleep(nanoseconds: 1_000_000)
         }
 
         guard input.append(sampleBuffer) else {
@@ -259,23 +250,18 @@ nonisolated enum CompressedAudioWriter {
 
     // MARK: - CMSampleBuffer construction
 
-    /// Build an interleaved L+R Float32 CMSampleBuffer for the AAC stereo path. Same shape as `makeFloatSampleBuffer` but with `mChannelsPerFrame=2` + `mBytesPerFrame=8` (4 bytes × 2 ch) + an interleaved data buffer (LRLRLR... where L and R are Float32). AAC encoder + AVAssetWriter expect interleaved for multi-channel audio.
-    private static func makeFloatStereoSampleBuffer(
-        left: [Float],
-        right: [Float],
-        sampleRate: Int
-    ) throws -> CMSampleBuffer {
-        precondition(left.count == right.count)
-        let frameCount = left.count
-
+    /// Wraps interleaved Float32 PCM in a CMSampleBuffer.
+    private static func makeSampleBuffer(interleaved: [Float], channels: Int, sampleRate: Int) throws -> CMSampleBuffer {
+        let bytesPerFrame = channels * MemoryLayout<Float>.size
+        let frameCount = interleaved.count / channels
         var asbd = AudioStreamBasicDescription(
             mSampleRate: Float64(sampleRate),
             mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kLinearPCMFormatFlagIsFloat | kLinearPCMFormatFlagIsPacked,
-            mBytesPerPacket: 8,
+            mBytesPerPacket: UInt32(bytesPerFrame),
             mFramesPerPacket: 1,
-            mBytesPerFrame: 8,
-            mChannelsPerFrame: 2,
+            mBytesPerFrame: UInt32(bytesPerFrame),
+            mChannelsPerFrame: UInt32(channels),
             mBitsPerChannel: 32,
             mReserved: 0
         )
@@ -295,18 +281,12 @@ nonisolated enum CompressedAudioWriter {
             throw WriterError.cmFormatCreateFailed(fmtStatus)
         }
 
-        // Build the interleaved buffer in-memory before handing it to CoreMedia. 2 × frameCount samples (L0 R0 L1 R1 ...).
-        var interleaved = [Float](repeating: 0, count: frameCount * 2)
-        for i in 0..<frameCount {
-            interleaved[2 * i] = left[i]
-            interleaved[2 * i + 1] = right[i]
-        }
-        let byteCount = frameCount * 8  // 2 channels × 4 bytes
+        let byteCount = frameCount * bytesPerFrame
 
         var blockBuffer: CMBlockBuffer?
         let blockStatus = CMBlockBufferCreateWithMemoryBlock(
             allocator: kCFAllocatorDefault,
-            memoryBlock: nil,
+            memoryBlock: nil,                 // let CoreMedia allocate
             blockLength: byteCount,
             blockAllocator: nil,
             customBlockSource: nil,
@@ -340,83 +320,6 @@ nonisolated enum CompressedAudioWriter {
             refcon: nil,
             formatDescription: format,
             sampleCount: frameCount,
-            presentationTimeStamp: .zero,
-            packetDescriptions: nil,
-            sampleBufferOut: &sampleBuffer
-        )
-        guard sbStatus == noErr, let sb = sampleBuffer else {
-            throw WriterError.sampleBufferCreateFailed(sbStatus)
-        }
-        return sb
-    }
-
-    private static func makeFloatSampleBuffer(samples: [Float], sampleRate: Int) throws -> CMSampleBuffer {
-        var asbd = AudioStreamBasicDescription(
-            mSampleRate: Float64(sampleRate),
-            mFormatID: kAudioFormatLinearPCM,
-            mFormatFlags: kLinearPCMFormatFlagIsFloat | kLinearPCMFormatFlagIsPacked,
-            mBytesPerPacket: 4,
-            mFramesPerPacket: 1,
-            mBytesPerFrame: 4,
-            mChannelsPerFrame: 1,
-            mBitsPerChannel: 32,
-            mReserved: 0
-        )
-
-        var formatDescription: CMAudioFormatDescription?
-        let fmtStatus = CMAudioFormatDescriptionCreate(
-            allocator: kCFAllocatorDefault,
-            asbd: &asbd,
-            layoutSize: 0,
-            layout: nil,
-            magicCookieSize: 0,
-            magicCookie: nil,
-            extensions: nil,
-            formatDescriptionOut: &formatDescription
-        )
-        guard fmtStatus == noErr, let format = formatDescription else {
-            throw WriterError.cmFormatCreateFailed(fmtStatus)
-        }
-
-        let byteCount = samples.count * MemoryLayout<Float>.size
-
-        var blockBuffer: CMBlockBuffer?
-        let blockStatus = CMBlockBufferCreateWithMemoryBlock(
-            allocator: kCFAllocatorDefault,
-            memoryBlock: nil,                 // let CoreMedia allocate
-            blockLength: byteCount,
-            blockAllocator: nil,
-            customBlockSource: nil,
-            offsetToData: 0,
-            dataLength: byteCount,
-            flags: 0,
-            blockBufferOut: &blockBuffer
-        )
-        guard blockStatus == noErr, let bb = blockBuffer else {
-            throw WriterError.blockBufferCreateFailed(blockStatus)
-        }
-
-        let copyStatus: OSStatus = samples.withUnsafeBytes { srcPtr in
-            CMBlockBufferReplaceDataBytes(
-                with: srcPtr.baseAddress!,
-                blockBuffer: bb,
-                offsetIntoDestination: 0,
-                dataLength: byteCount
-            )
-        }
-        guard copyStatus == noErr else {
-            throw WriterError.blockBufferAssignFailed(copyStatus)
-        }
-
-        var sampleBuffer: CMSampleBuffer?
-        let sbStatus = CMAudioSampleBufferCreateWithPacketDescriptions(
-            allocator: kCFAllocatorDefault,
-            dataBuffer: bb,
-            dataReady: true,
-            makeDataReadyCallback: nil,
-            refcon: nil,
-            formatDescription: format,
-            sampleCount: samples.count,
             presentationTimeStamp: .zero,
             packetDescriptions: nil,
             sampleBufferOut: &sampleBuffer

@@ -2,7 +2,7 @@
 //  SeparationProgressLabel.swift
 //  mimika-ai-voice-studio
 //
-//  Renders the human-readable label for the `.separatingSources(chunk:total:etaSec:)` status case. Lives in its own file (rather than buried in the sheet's `workingLabel` switch) so the formatting + ETA logic can be unit-tested and reused if a future "Separating sources…" appears anywhere else in the UI (e.g. a menu-bar progress indicator).
+//  Renders the human-readable label for the `.separatingSources(chunk:total:etaSec:)` status case. Lives in its own file (rather than buried in the footer's `workingLabel` switch) so the formatting + ETA logic can be unit-tested and reused if a future "Separating sources…" appears anywhere else in the UI (e.g. a menu-bar progress indicator).
 
 import Foundation
 

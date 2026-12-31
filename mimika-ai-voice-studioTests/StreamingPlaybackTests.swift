@@ -4,7 +4,7 @@
 //
 //  Phase 1 acceptance:
 //    1. StreamingPlayer routes an engine AsyncStream<PCMFrame> to real speakers. (User listens during xcodebuild test.)
-//    2. AACEncoder + MP3Encoder produce readable compressed files.
+//    2. AACEncoder produces readable compressed files.
 
 import AVFoundation
 import XCTest
@@ -83,14 +83,39 @@ nonisolated final class StreamingPlaybackTests: XCTestCase {
         let aacSize = try FileManager.default.attributesOfItem(atPath: aacURL.path)[.size] as? Int ?? 0
         XCTAssertGreaterThan(aacSize, 5_000, "AAC output suspiciously small: \(aacSize) bytes")
 
-        // Roundtrip sanity: AVAudioFile must open and report a non-zero frame count.
+        // Roundtrip sanity: AVAudioFile must open and report about the same length as the source.
         let aacFile = try AVAudioFile(forReading: aacURL)
-        XCTAssertGreaterThan(aacFile.length, 0, "AAC file reported 0 frames")
+        XCTAssertEqual(Double(aacFile.length), Double(samples.count), accuracy: 4_096, "AAC length should match the source length")
 
         print("================================================================")
         print("✓ AAC: \(aacURL.path)  (\(aacSize) bytes, \(aacFile.length) frames @ \(Int(aacFile.fileFormat.sampleRate)) Hz)")
         print("  Optional cross-check:")
         print("    afplay '\(aacURL.path)'")
         print("================================================================")
+    }
+
+    /// Writes a stereo file with a different tone and level on each side, then reads it back. Catches swapped channels, a wrong frame size, and a wrong length. Silent, since it only touches files.
+    func test_aacEncoder_stereoKeepsChannelsApart() async throws {
+        let rate = 44_100
+        let left = (0..<rate).map { 0.5 * sin(2 * Float.pi * 440 * Float($0) / Float(rate)) }
+        let right = (0..<rate).map { 0.25 * sin(2 * Float.pi * 880 * Float($0) / Float(rate)) }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("mimika-stereo-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        try await AACEncoder.write(audioBuffer: .stereo(left: left, right: right, sampleRate: rate), to: url, quality: .music)
+
+        let file = try AVAudioFile(forReading: url)
+        XCTAssertEqual(file.processingFormat.channelCount, 2)
+        XCTAssertEqual(Double(file.length), Double(rate), accuracy: 4_096, "one second in should be about one second out")
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)))
+        try file.read(into: buffer)
+        let channels = try XCTUnwrap(buffer.floatChannelData)
+        // The middle half second avoids the codec's edges.
+        func rms(_ channel: Int) -> Float {
+            let middle = UnsafeBufferPointer(start: channels[channel] + rate / 4, count: rate / 2)
+            return sqrt(middle.reduce(0) { $0 + $1 * $1 } / Float(middle.count))
+        }
+        XCTAssertEqual(rms(0), 0.5 / Float(2).squareRoot(), accuracy: 0.02)
+        XCTAssertEqual(rms(1), 0.25 / Float(2).squareRoot(), accuracy: 0.02)
     }
 }

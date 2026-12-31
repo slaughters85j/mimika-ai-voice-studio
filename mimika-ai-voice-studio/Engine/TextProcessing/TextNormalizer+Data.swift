@@ -22,7 +22,7 @@ extension TextNormalizer {
         "Ltd.": "Limited", "Co.": "Company", "vs.": "versus",
         "etc.": "etcetera", "approx.": "approximately", "est.": "estimated",
         "min.": "minimum", "max.": "maximum", "avg.": "average",
-        "no.": "number",
+        "no.": "number", "fig.": "figure", "pt.": "part", "mt.": "Mount", "apt.": "apartment",
         "Jan.": "January", "Feb.": "February", "Mar.": "March",
         "Apr.": "April", "Jun.": "June", "Jul.": "July", "Aug.": "August",
         "Sep.": "September", "Sept.": "September", "Oct.": "October",
@@ -35,6 +35,12 @@ extension TextNormalizer {
         "$": ("dollar", "dollars"),
         "€": ("euro", "euros"),
         "£": ("pound", "pounds"),
+    ]
+
+    nonisolated static let currencySubunitNames: [Character: (String, String)] = [
+        "$": ("cent", "cents"),
+        "€": ("cent", "cents"),
+        "£": ("penny", "pence"),
     ]
 
     // MARK: - Fractions

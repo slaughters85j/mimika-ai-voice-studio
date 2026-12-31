@@ -11,7 +11,7 @@ import XCTest
 @MainActor
 final class TTSEngineFrameBudgetTests: XCTestCase {
 
-    private let maxSeq = 512        // K.maxSeq (file-private in TTSEngine.swift)
+    private let maxSeq = 512        // Must match TTSEngine.K.maxSeq
     private let defaultMaxFrames = 256
 
     // MARK: - kvFrameBudget

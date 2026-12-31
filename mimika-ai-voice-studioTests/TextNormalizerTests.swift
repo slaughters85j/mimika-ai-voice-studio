@@ -65,6 +65,16 @@ final class TextNormalizerTests: XCTestCase {
 
     // MARK: - Abbreviations
 
+    /// "no." is also a plain answer, so it becomes "number" only right before a digit.
+    func test_no_becomesNumberOnlyBeforeADigit() {
+        let line = TextNormalizer.normalize("Let me make this clear: the answer is no. Unless you want to explain to Starfleet Command.")
+        XCTAssertTrue(line.contains("the answer is no. Unless"), "Got: \(line)")
+        XCTAssertEqual(TextNormalizer.normalize("No."), "No.")
+        XCTAssertEqual(TextNormalizer.normalize("NO. Get out."), "no. Get out.", "all caps words are lowercased so they are read as words")
+        XCTAssertEqual(TextNormalizer.normalize("See No. 5"), "See number five")
+        XCTAssertEqual(TextNormalizer.normalize("item no. 12"), "item number twelve")
+    }
+
     func test_abbreviations() {
         XCTAssertTrue(TextNormalizer.normalize("Dr. Smith").hasPrefix("Doctor Smith"))
         XCTAssertTrue(TextNormalizer.normalize("Jan. 5").contains("January"))
@@ -149,6 +159,15 @@ final class TextNormalizerTests: XCTestCase {
     func test_domainTerms() {
         XCTAssertTrue(TextNormalizer.normalize("SAR system").contains("synthetic aperture radar"))
         XCTAssertTrue(TextNormalizer.normalize("Use DoDAF views").contains("doh-daf"))
+    }
+
+    /// Units match in any case, so a domain term spelled the same way has to win. With a number in front it is still a unit.
+    func test_domainTerm_winsOverAUnitWithTheSameLetters() {
+        XCTAssertEqual(TextNormalizer.normalize("This is a Core ML conversion test."), "This is a Core M.L. conversion test.")
+        XCTAssertTrue(TextNormalizer.normalize("The HPA failed").contains("high power amplifier"))
+        XCTAssertEqual(TextNormalizer.normalize("Add 5 ml of water"), "Add five milliliters of water")
+        XCTAssertEqual(TextNormalizer.normalize("Add 5 ML of water"), "Add five milliliters of water")
+        XCTAssertEqual(TextNormalizer.normalize("measured in ml"), "measured in milliliters")
     }
 
     // MARK: - ALL CAPS / acronyms
