@@ -163,4 +163,32 @@ final class TTSEngineFrameBudgetTests: XCTestCase {
         live["kv_v_0"] = [0, Float16(0.25), 0]
         XCTAssertFalse(PocketTTSVoiceEncoder.kvIsAllZero(live))
     }
+
+    // MARK: - End of speech
+
+    /// Feeds logits one step at a time and returns the first committed end.
+    private func firstEnd(_ logits: [Float]) -> Int? {
+        var detector = EndOfSpeechDetector()
+        for (step, logit) in logits.enumerated() {
+            if let end = detector.update(logit: logit, step: step) { return end }
+        }
+        return nil
+    }
+
+    func test_endOfSpeech_shortRunIsEnough() {
+        // Two steps, then the signal falls away. Missing this made the voice repeat its last words.
+        XCTAssertEqual(firstEnd([-12, -9, -1.3, -3, -9, -12]), 4)
+    }
+
+    func test_endOfSpeech_oneStrongStepIsEnough() {
+        XCTAssertEqual(firstEnd([-12, -9, 1.5, -9, -12]), 4)
+    }
+
+    func test_endOfSpeech_longRunStopsAtTheSamePoint() {
+        XCTAssertEqual(firstEnd([-12, -9, -3, -1, 2, 4, 3]), 4)
+    }
+
+    func test_endOfSpeech_ignoresOneWeakStep() {
+        XCTAssertNil(firstEnd([-12, -9, -3, -9, -12, -4, -4]))
+    }
 }

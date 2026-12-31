@@ -8,6 +8,23 @@ import CoreML
 import Foundation
 import os
 
+// MARK: - EndOfSpeechDetector
+
+/// Decides when the voice is done from the CaLM model's per-step `eos_logit`.
+///
+/// The signal is noisy. A real end often lasts only one or two steps, and a missed one makes the voice say its last words again. In recorded signals from 504 chunks in 8 voices, no chunk had a run above the threshold before its real end, so a short run is safe to trust.
+nonisolated struct EndOfSpeechDetector {
+    /// Steps in a row above the threshold.
+    private(set) var run = 0
+
+    /// The step where speech ends, or nil to keep going. The end is placed `K.eosSettleFrames` after the first signal, so a short run and a long run stop at the same point.
+    mutating func update(logit: Float, step: Int) -> Int? {
+        run = logit > TTSEngine.K.eosLogitThreshold ? run + 1 : 0
+        guard run >= TTSEngine.K.eosConsecutiveFrames || logit > TTSEngine.K.eosStrongLogit else { return nil }
+        return max(step, step - run + 1 + TTSEngine.K.eosSettleFrames)
+    }
+}
+
 extension TTSEngine {
 
     // MARK: - K/V frame budget (state-capacity clamp)
@@ -85,8 +102,8 @@ extension TTSEngine {
         // 7) AR loop: CaLM → next_latent → Mimi → PCM frame → emit.
         var prevLatent = [Float](repeating: .nan, count: 1 * 1 * K.ldim)   // BOS = NaN
         var eosStep: Int? = nil
-        // P-EOS-2: smoothed-fire counter. Increments each AR step the raw `eos_logit` is above threshold; resets to 0 the moment it drops below. EOS fires when the counter reaches `K.eosConsecutiveFrames`. On the canonical reference trace this lands within 1 frame of the fp32 reference.
-        var consecutiveAboveThreshold = 0
+        // P-EOS-2: turns the model's noisy end signal into one decision.
+        var endDetector = EndOfSpeechDetector()
         let loopStart = CFAbsoluteTimeGetCurrent()
         var produced = 0
         var firstStepMs = 0.0
@@ -107,19 +124,13 @@ extension TTSEngine {
             )
             if step == 0 { firstStepMs = (CFAbsoluteTimeGetCurrent() - loopStart) * 1000 }
 
-            // Update the consecutive-above-threshold counter; a single dip resets it. Translates the model's noisy logit into a stable "EOS detected" decision.
-            if eosLogit > K.eosLogitThreshold {
-                consecutiveAboveThreshold += 1
-            } else {
-                consecutiveAboveThreshold = 0
-            }
-            let smoothedIsEos = consecutiveAboveThreshold >= K.eosConsecutiveFrames
+            let detectedEnd = endDetector.update(logit: eosLogit, step: step)
 
             if K.eosTraceEnabled {
-                let fireMark = (smoothedIsEos && eosStep == nil) ? "FIRE" : (smoothedIsEos ? "yes " : "no  ")
+                let fireMark = (detectedEnd != nil && eosStep == nil) ? "FIRE" : (detectedEnd != nil ? "yes " : "no  ")
                 print(String(
                     format: "[EOS-TRACE] %4d  %7.3f  %3d      %@",
-                    step, eosLogit, consecutiveAboveThreshold, fireMark
+                    step, eosLogit, endDetector.run, fireMark
                 ))
             }
 
@@ -130,8 +141,9 @@ extension TTSEngine {
             )
 
             produced = step + 1
-            // `isFinal` is a stream-wide signal — only the absolute last frame of the whole synthesize call gets it. Per-chunk EOS tails are NOT final; the stream continues with the next chunk's prompt + AR loop. `StreamingPlayer` uses isFinal to schedule its drain callback (once per `play(stream:)`), so emitting it per-chunk would fire that callback multiple times — and SingleVoiceViewModel breaks its for-await on isFinal=true. Both wrong before the gate. See plan file. Record EOS BEFORE the yield so the EOS-detection frame itself is part of the tail-fade region (rather than emitting it at full amplitude and only fading the strictly post-EOS frames). `smoothedIsEos` here is the moment the consecutive-above-threshold counter reached `K.eosConsecutiveFrames` — i.e. the frame we commit to an EOS decision. Earlier above-threshold frames (steps 32, 33 in the canonical trace) keep playing at full amplitude; the fade starts at this committed-fire step so `framesAfterEOS` counts forward from a stable point.
-            if smoothedIsEos && eosStep == nil { eosStep = step }
+            // `isFinal` is a stream-wide signal — only the absolute last frame of the whole synthesize call gets it. Per-chunk EOS tails are NOT final; the stream continues with the next chunk's prompt + AR loop. `StreamingPlayer` uses isFinal to schedule its drain callback (once per `play(stream:)`), so emitting it per-chunk would fire that callback multiple times — and SingleVoiceViewModel breaks its for-await on isFinal=true. Both wrong before the gate. See plan file. Record EOS BEFORE the yield so the EOS-detection frame itself is part of the tail-fade region (rather than emitting it at full amplitude and only fading the strictly post-EOS frames). `detectedEnd` is the step `EndOfSpeechDetector` commits to. Earlier above-threshold frames (steps 32, 33 in the canonical trace) keep playing at full amplitude; the fade starts at this committed-fire step so `framesAfterEOS` counts forward from a stable point.
+            // The end can lie a step or two ahead, but never so far that the frame budget runs out before the final frame.
+            if let end = detectedEnd, eosStep == nil { eosStep = max(step, min(end, frameBudget - (chunkOptions.framesAfterEOS + 1))) }
 
             // Budget-forced EOS: if the frame budget (state capacity or maxFrames) will end the loop before a natural EOS commits, commit one now so the chunk exits through the same tail-fade ramp as a real EOS — a fade at the boundary instead of a hard cut, and the stream-wide `isFinal` still lands on the chunk's last emitted frame.
             if eosStep == nil && step >= frameBudget - (chunkOptions.framesAfterEOS + 1) {

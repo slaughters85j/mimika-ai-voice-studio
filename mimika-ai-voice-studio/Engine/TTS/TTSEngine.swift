@@ -30,9 +30,12 @@ extension TTSEngine {
 
         /// EOS-decision smoothing (P-EOS-2). The Core ML CaLM model exposes the raw `eos_logit` as a third output post the conversion-side rebuild that addressed fp16 AR drift. The CaLM model uses an internal threshold of -4.0 (matching `is_eos`), but the fp16- perturbed logit can spike above threshold transiently before settling — the canonical apples-to-apples trace showed CM's single-frame "fire" at step 32 while the fp32 reference didn't fire until step 35.
         ///
-        /// Smoothing rule: require `eos_logit > eosLogitThreshold` for `eosConsecutiveFrames` consecutive AR steps. On the canonical, 3-frame consecutive shifts the CM fire from step 32 → step 34, landing 1 frame ahead of the fp32 reference. Tunable as the symptom evolves.
+        /// Smoothing rule: `eos_logit > eosLogitThreshold` for `eosConsecutiveFrames` steps in a row, or one step above `eosStrongLogit`. See `EndOfSpeechDetector`.
         static let eosLogitThreshold: Float = -4.0
-        static let eosConsecutiveFrames = 3
+        static let eosConsecutiveFrames = 2
+        static let eosStrongLogit: Float = 0
+        /// Steps from the first signal to the committed end. The model's signal can lead the last sound by a few frames, so the end never moves earlier than this.
+        static let eosSettleFrames = 2
 
         /// Diagnostic: log per-step `eos_logit` trajectory for every AR chunk to the console. Format mirrors the conversion project's `probe_eos_apples_to_apples.py` table so traces can be pasted straight into the agent's analysis pipeline. Off by default (verbose — hundreds of lines per synthesize call); flip true when investigating EOS/tail issues against captured user audio.
         static let eosTraceEnabled = false
