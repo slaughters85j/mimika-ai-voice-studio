@@ -100,6 +100,12 @@ final class EnsembleLoopTests: XCTestCase {
                        "falls back to the demo cast loaded at init")
     }
 
+    /// MAVS-34: the app builds this view model without a session, so the default itself must never write responses to disk.
+    func test_defaultSession_hasNoDiskCache() throws {
+        let vm = EnsembleViewModel(engine: StubEngine(), player: try StreamingPlayer(), appState: AppState())
+        XCTAssertNil(vm.session.configuration.urlCache)
+    }
+
     // MARK: - Barge-in
 
     func test_truncatedSpokenText_keepsPlayedSentencesDropsInFlight() {

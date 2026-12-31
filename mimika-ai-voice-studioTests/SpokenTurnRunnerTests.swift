@@ -74,4 +74,39 @@ final class SpokenTurnRunnerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(result.sentencesSpoken, 1)
         XCTAssertTrue(result.samples.isEmpty, "text-only run must not collect audio")
     }
+
+    // MARK: - Voice level (MAVS-23)
+
+    /// A voice set to -10 dB must come out 6 dB louder than the -16 dB baseline, in the samples Multi-Talk export collects.
+    func test_run_collectedSamplesCarryTheVoiceLevel() async throws {
+        let wav = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: wav) }
+        try WAVEncoder.write(samples: (0..<24_000).map { sin(Float($0) * 0.05) * 0.2 }, to: wav)
+        let voice = try VoiceManager.shared.importVoice(from: wav, name: "Runner level \(UUID().uuidString)")
+        defer { VoiceManager.shared.deleteVoice(id: voice.id) }
+        VoiceManager.shared.setRmsTargetDB(-10, for: voice.id)
+
+        LLMStubURLProtocol.setResponse(sse("Hello there, this is one full sentence."))
+        // Far too quiet to hear, because this test really plays the audio.
+        let level: Float = 0.0001
+        let runner = SpokenTurnRunner(
+            engine: MockTTSEngine(fillValue: level),
+            player: try StreamingPlayer(),
+            makeClient: { [self] in .local(makeStubClient()) }
+        )
+        let request = SpokenTurnRunner.Request(
+            messages: [ChatMessage(role: .user, content: "go")],
+            model: "m",
+            systemPrompt: "be brief",
+            temperature: 0.5,
+            voiceID: voice.id,
+            options: SynthesisOptions(),
+            speak: true,
+            collectSamples: true
+        )
+        let result = await runner.run(request, stripBracketedTags: true, onTextDelta: { _ in })
+
+        let first = try XCTUnwrap(result.samples.first)
+        XCTAssertEqual(first / level, pow(10, 6.0 / 20.0), accuracy: 0.001)
+    }
 }

@@ -69,10 +69,11 @@ document credits each one and lists their license terms.
   bandwidth extension, and the Linkwitz-Riley-style low/high merge
   (`Engine/LavaSR/`, ported from the Python package).
 
-### ULUNAS denoiser (LavaSR's denoising model)
+### UL-UNAS denoiser (LavaSR's denoising model)
 
-- **Source:** `denoiser.bin` from https://huggingface.co/YatharthS/LavaSR
-- **License:** MIT
+- **Model:** https://github.com/Xiaobin-Rong/ul-unas (MIT)
+- **Weights:** `denoiser.bin` from
+  https://huggingface.co/YatharthS/LavaSR (Apache-2.0)
 - **Used in:** Converted to Core ML and run by
   `Engine/LavaSR/LavaSRDenoiser.swift` as the first stage of voice
   enhancement. Downloaded at runtime with the other models.

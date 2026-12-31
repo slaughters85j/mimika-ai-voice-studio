@@ -189,6 +189,9 @@ final class AppState {
     private(set) var player: StreamingPlayer?
     private(set) var fishEngine: FishEngine?
 
+    /// Keeps the Pocket-TTS models ready while the app sits idle, so speech after a long break starts right away.
+    @ObservationIgnored private var idleWarmup: IdleWarmup?
+
     /// The one-shot `autoLoadModelAtLaunch` warm-up. Held so a second call (settings re-applied) replaces the first rather than racing it.
     @ObservationIgnored private var autoLoadLLMTask: Task<Void, Never>?
 
@@ -245,6 +248,9 @@ final class AppState {
             self.player = player
             self.fishEngine = FishEngine()
             self.engineStatus = .ready
+            let warmup = IdleWarmup(engine: engine)
+            warmup.start()
+            self.idleWarmup = warmup
         } catch {
             self.engineStatus = .failed(String(describing: error))
         }
