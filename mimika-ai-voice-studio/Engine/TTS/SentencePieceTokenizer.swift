@@ -197,7 +197,7 @@ nonisolated struct SentencePieceTokenizer: Tokenizer {
             if endOfSentenceTokenIDs.contains(tok) {
                 prevWasEOS = true
             } else {
-                if prevWasEOS { boundaries.append(idx) }
+                if prevWasEOS, isSentenceEnd(before: idx, in: tokens, from: boundaries.last ?? 0) { boundaries.append(idx) }
                 prevWasEOS = false
             }
         }
@@ -238,6 +238,25 @@ nonisolated struct SentencePieceTokenizer: Tokenizer {
             chunks.append(current.trimmingCharacters(in: .whitespaces))
         }
         return chunks
+    }
+
+    /// Whether the period before `idx` ends a sentence. Without this check "the A.T.M. broke" was cut after "A.", and each half was spoken on its own.
+    ///
+    /// A period inside a word never ends one. A period after a single letter ends one only at a line break or before a common first word such as "We", because "U.S.S. Enterprise" looks the same as a new sentence. A missed end is harmless, it only makes a longer sentence.
+    private func isSentenceEnd(before idx: Int, in tokens: [Int32], from start: Int) -> Bool {
+        let after = pieceText(tokens[idx])
+        guard after.hasPrefix(Self.spaceMarkerString) else { return after.first?.isLetter != true && after.first?.isNumber != true }
+        let lastWord = decodeIDs(Array(tokens[start..<idx])).split(whereSeparator: \.isWhitespace).last ?? ""
+        let letters = lastWord.split(separator: ".")
+        guard lastWord.hasSuffix("."), let last = letters.last, last.count == 1, last.first?.isLetter == true else { return true }
+        let next = decodeIDs(Array(tokens[idx..<min(idx + 6, tokens.count)]))
+        if next.first?.isWhitespace == true { return true }
+        return TextNormalizer.sentenceStarters.contains(String(next.prefix { !$0.isWhitespace }).trimmingCharacters(in: CharacterSet(charactersIn: ",!?")))
+    }
+
+    private func pieceText(_ token: Int32) -> String {
+        let i = Int(token)
+        return i >= 0 && i < idToPiece.count ? idToPiece[i] ?? "" : ""
     }
 
     // MARK: - Sub-sentence subdivision (safety net for over-long chunks)

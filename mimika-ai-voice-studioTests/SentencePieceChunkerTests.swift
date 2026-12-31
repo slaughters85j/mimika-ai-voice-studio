@@ -60,6 +60,23 @@ final class SentencePieceChunkerTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(chunks.count, 2)
     }
 
+    func test_initialsAreNotSentenceEnds() throws {
+        let tok = try makeTokenizer()
+        // A budget of 1 puts every sentence in its own chunk.
+        let cases: [(String, [String])] = [
+            ("I need cash from the A.T.M. A.I. is here to stay. Ask them.", ["I need cash from the A.T.M. A.I. is here to stay.", "Ask them."]),
+            ("The U.S. economy grew. Kirk ran the U.S.S. Enterprise.", ["The U.S. economy grew.", "Kirk ran the U.S.S. Enterprise."]),
+            ("The bus leaves at seven A.M. We are open.", ["The bus leaves at seven A.M.", "We are open."]),
+            ("I love Core M.L.\n\nTest three.", ["I love Core M.L.", "Test three."]),
+            ("He took vitamin C. Then he left.", ["He took vitamin C.", "Then he left."]),
+            ("Go to irs.gov today. Bring the form.", ["Go to irs.gov today.", "Bring the form."]),
+        ]
+        for (text, expected) in cases {
+            let chunks = tok.splitIntoBestSentences(text, maxTokensPerChunk: 1).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            XCTAssertEqual(chunks, expected, text)
+        }
+    }
+
     // MARK: - 50-token budget enforcement
 
     func test_longInputSplitsIntoMultipleChunks() throws {

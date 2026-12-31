@@ -61,7 +61,7 @@ nonisolated extension TextNormalizer {
     )
 
     /// Capitalized words that start a new sentence, so a period before one is a real stop. "Acme Corp. She left" is two sentences, and "Acme Corp. Tower" is one name.
-    private static let sentenceStarters: Set<String> = [
+    static let sentenceStarters: Set<String> = [
         "I", "A", "An", "The", "It", "He", "She", "They", "We", "You", "There", "This", "That", "These", "Those", "Then", "But", "And", "So", "If", "When",
         "My", "His", "Her", "Our", "Your", "Their", "What", "Who", "Why", "How", "Where", "Now", "No", "Yes", "Come", "Turn", "Go", "Please",
     ]
