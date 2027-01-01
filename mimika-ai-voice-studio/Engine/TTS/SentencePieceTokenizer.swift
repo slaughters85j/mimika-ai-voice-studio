@@ -225,7 +225,7 @@ nonisolated struct SentencePieceTokenizer: Tokenizer {
                 currentTokens = s.tokenCount
                 continue
             }
-            if currentTokens + s.tokenCount > maxTokensPerChunk {
+            if currentTokens + s.tokenCount > maxTokensPerChunk || Self.repeatsInitials(s.text, after: current) {
                 chunks.append(current.trimmingCharacters(in: .whitespaces))
                 current = s.text
                 currentTokens = s.tokenCount
@@ -238,6 +238,14 @@ nonisolated struct SentencePieceTokenizer: Tokenizer {
             chunks.append(current.trimmingCharacters(in: .whitespaces))
         }
         return chunks
+    }
+
+    /// Whether `sentence` has initials that `text` already has, such as "I love Core M.L." after "a Core M.L. test". In one chunk the voice jumps back to the first copy and says the words after it again, so the second one starts a new chunk.
+    private static func repeatsInitials(_ sentence: String, after text: String) -> Bool {
+        func initials(_ s: String) -> Set<Substring> {
+            Set(s.split(whereSeparator: \.isWhitespace).filter { $0.count >= 4 && $0.split(separator: ".").allSatisfy { $0.count == 1 } })
+        }
+        return !initials(sentence).isDisjoint(with: initials(text))
     }
 
     /// Whether the period before `idx` ends a sentence. Without this check "the A.T.M. broke" was cut after "A.", and each half was spoken on its own.

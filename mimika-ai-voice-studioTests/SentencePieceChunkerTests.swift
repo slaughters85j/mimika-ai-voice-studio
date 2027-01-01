@@ -77,6 +77,13 @@ final class SentencePieceChunkerTests: XCTestCase {
         }
     }
 
+    func test_repeatedInitialsStartANewChunk() throws {
+        let tok = try makeTokenizer()
+        XCTAssertEqual(tok.splitIntoBestSentences("This is a Core M.L. test. I love Core M.L. Now stop."), ["This is a Core M.L. test.", "I love Core M.L. Now stop."])
+        XCTAssertEqual(tok.splitIntoBestSentences("Call the I.T. desk. He needs an I.V. drip.").count, 1, "different initials stay together")
+        XCTAssertEqual(tok.splitIntoBestSentences("I like tea. I like tea.").count, 1, "repeated words stay together")
+    }
+
     // MARK: - 50-token budget enforcement
 
     func test_longInputSplitsIntoMultipleChunks() throws {

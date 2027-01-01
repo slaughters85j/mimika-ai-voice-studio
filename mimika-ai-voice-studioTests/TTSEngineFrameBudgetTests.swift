@@ -166,37 +166,17 @@ final class TTSEngineFrameBudgetTests: XCTestCase {
 
     // MARK: - End of speech
 
-    /// Feeds logits one step at a time and returns the first committed end.
-    private func firstEnd(_ logits: [Float]) -> Int? {
-        var detector = EndOfSpeechDetector()
-        for (step, logit) in logits.enumerated() {
-            if let end = detector.update(logit: logit, step: step) { return end }
-        }
-        return nil
+    func test_endOfSpeech_oneStepAboveTheThresholdIsEnough() {
+        // -3.3 for a single step was the real end of "The bus leaves at seven oh five A.M." Missing it made the voice say the line twice.
+        XCTAssertEqual(TTSEngine.endOfSpeech(logit: -3.3, step: 40, frameBudget: 100, framesAfterEOS: 3), 42)
+        XCTAssertNil(TTSEngine.endOfSpeech(logit: -4, step: 40, frameBudget: 100, framesAfterEOS: 3))
+        XCTAssertNil(TTSEngine.endOfSpeech(logit: .nan, step: 40, frameBudget: 100, framesAfterEOS: 3))
     }
 
-    func test_endOfSpeech_shortRunIsEnough() {
-        // Two steps, then the signal falls away. Missing this made the voice repeat its last words.
-        XCTAssertEqual(firstEnd([-12, -9, -1.3, -3, -9, -12]), 4)
-    }
-
-    func test_endOfSpeech_oneStrongStepIsEnough() {
-        XCTAssertEqual(firstEnd([-12, -9, 1.5, -9, -12]), 4)
-    }
-
-    func test_endOfSpeech_longRunStopsAtTheSamePoint() {
-        XCTAssertEqual(firstEnd([-12, -9, -3, -1, 2, 4, 3]), 4)
-    }
-
-    func test_endOfSpeech_ignoresOneWeakStep() {
-        XCTAssertNil(firstEnd([-12, -9, -3, -9, -12, -4, -4]))
-    }
-
-    func test_committedEnd_leavesRoomForTheTail() {
-        XCTAssertEqual(TTSEngine.committedEnd(42, step: 40, frameBudget: 100, framesAfterEOS: 3), 42)
-        // The budget ends at step 43, so an end at 42 would lose the final frame.
-        XCTAssertEqual(TTSEngine.committedEnd(42, step: 39, frameBudget: 44, framesAfterEOS: 3), 40)
-        XCTAssertEqual(TTSEngine.committedEnd(42, step: 41, frameBudget: 44, framesAfterEOS: 3), 41, "never earlier than the current step")
+    func test_endOfSpeech_leavesRoomForTheTail() {
+        // The budget ends at step 43, so an end after 40 would lose the final frame.
+        XCTAssertEqual(TTSEngine.endOfSpeech(logit: 1, step: 39, frameBudget: 44, framesAfterEOS: 3), 40)
+        XCTAssertEqual(TTSEngine.endOfSpeech(logit: 1, step: 41, frameBudget: 44, framesAfterEOS: 3), 41, "never earlier than the current step")
     }
 
     func test_tailFade_startsAtTheCommittedEnd() {

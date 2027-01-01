@@ -8,23 +8,6 @@ import CoreML
 import Foundation
 import os
 
-// MARK: - EndOfSpeechDetector
-
-/// Decides when the voice is done from the CaLM model's per-step `eos_logit`.
-///
-/// The signal is noisy. A real end often lasts only one or two steps, and a missed one makes the voice say its last words again. In recorded signals from 504 chunks in 8 voices, no chunk had a run above the threshold before its real end, so a short run is safe to trust.
-nonisolated struct EndOfSpeechDetector {
-    /// Steps in a row above the threshold.
-    private(set) var run = 0
-
-    /// The step where speech ends, or nil to keep going. The end is placed `K.eosSettleFrames` after the first signal, so a short run and a long run stop at the same point.
-    mutating func update(logit: Float, step: Int) -> Int? {
-        run = logit > TTSEngine.K.eosLogitThreshold ? run + 1 : 0
-        guard run >= TTSEngine.K.eosConsecutiveFrames || logit > TTSEngine.K.eosStrongLogit else { return nil }
-        return max(step, step - run + 1 + TTSEngine.K.eosSettleFrames)
-    }
-}
-
 extension TTSEngine {
 
     // MARK: - K/V frame budget (state-capacity clamp)
@@ -39,9 +22,12 @@ extension TTSEngine {
 
     // MARK: - Chunk synthesis
 
-    /// The detected end can lie a step or two ahead. Pulls it back when the frame budget would run out before the tail is played, so the last frame still carries `isFinal`. Never earlier than the current step.
-    nonisolated static func committedEnd(_ end: Int, step: Int, frameBudget: Int, framesAfterEOS: Int) -> Int {
-        max(step, min(end, frameBudget - (framesAfterEOS + 1)))
+    /// The step where speech ends, or nil when `logit` does not signal an end. The end is `K.eosSettleFrames` after the signal.
+    ///
+    /// One step is enough. A real end often lasts only one, and a missed one makes the voice say its last words again. The end is pulled back when the frame budget would run out before the tail is played, so the last frame still carries `isFinal`, but never to before the current step.
+    nonisolated static func endOfSpeech(logit: Float, step: Int, frameBudget: Int, framesAfterEOS: Int) -> Int? {
+        guard logit > K.eosLogitThreshold else { return nil }
+        return max(step, min(step + K.eosSettleFrames, frameBudget - (framesAfterEOS + 1)))
     }
 
     /// Synthesize one text chunk through the prompt-phase + AR loop. Yields PCM frames via the caller-supplied `yield` closure rather than directly to the AsyncStream continuation — `runTextSegment` wraps `yield` with a 1-frame buffer so it can apply boundary fades to the segment's first / last frame.
@@ -63,7 +49,7 @@ extension TTSEngine {
             // Header for the trace block — text first 80 chars + the per-chunk tail-frame budget so we can correlate the step where FIRE lands against the chunk length and shape.
             let textPreview = prepared.text.prefix(80)
             print("[EOS-TRACE] === chunk text: \"\(textPreview)\" framesAfterEOS=\(chunkOptions.framesAfterEOS) ===")
-            print("[EOS-TRACE] step    logit  counter  fire")
+            print("[EOS-TRACE] step    logit  fire")
         }
 
         // 1) Tokenize.
@@ -107,8 +93,6 @@ extension TTSEngine {
         // 7) AR loop: CaLM → next_latent → Mimi → PCM frame → emit.
         var prevLatent = [Float](repeating: .nan, count: 1 * 1 * K.ldim)   // BOS = NaN
         var eosStep: Int? = nil
-        // P-EOS-2: turns the model's noisy end signal into one decision.
-        var endDetector = EndOfSpeechDetector()
         let loopStart = CFAbsoluteTimeGetCurrent()
         var produced = 0
         var firstStepMs = 0.0
@@ -129,14 +113,11 @@ extension TTSEngine {
             )
             if step == 0 { firstStepMs = (CFAbsoluteTimeGetCurrent() - loopStart) * 1000 }
 
-            let detectedEnd = endDetector.update(logit: eosLogit, step: step)
+            let detectedEnd = Self.endOfSpeech(logit: eosLogit, step: step, frameBudget: frameBudget, framesAfterEOS: chunkOptions.framesAfterEOS)
 
             if K.eosTraceEnabled {
                 let fireMark = (detectedEnd != nil && eosStep == nil) ? "FIRE" : (detectedEnd != nil ? "yes " : "no  ")
-                print(String(
-                    format: "[EOS-TRACE] %4d  %7.3f  %3d      %@",
-                    step, eosLogit, endDetector.run, fireMark
-                ))
+                print(String(format: "[EOS-TRACE] %4d  %7.3f  %@", step, eosLogit, fireMark))
             }
 
             let pcm = try runMimiStep(
@@ -147,9 +128,7 @@ extension TTSEngine {
 
             produced = step + 1
             // `isFinal` is a stream-wide signal — only the absolute last frame of the whole synthesize call gets it. Per-chunk EOS tails are NOT final; the stream continues with the next chunk's prompt + AR loop. `StreamingPlayer` uses isFinal to schedule its drain callback (once per `play(stream:)`), so emitting it per-chunk would fire that callback multiple times — and SingleVoiceViewModel breaks its for-await on isFinal=true. Both wrong before the gate. The tail fade starts at the committed end, so frames before it keep full level and `framesAfterEOS` counts forward from there.
-            if let end = detectedEnd, eosStep == nil {
-                eosStep = Self.committedEnd(end, step: step, frameBudget: frameBudget, framesAfterEOS: chunkOptions.framesAfterEOS)
-            }
+            if eosStep == nil { eosStep = detectedEnd }
 
             // Budget-forced EOS: if the frame budget (state capacity or maxFrames) will end the loop before a natural EOS commits, commit one now so the chunk exits through the same tail-fade ramp as a real EOS — a fade at the boundary instead of a hard cut, and the stream-wide `isFinal` still lands on the chunk's last emitted frame.
             if eosStep == nil && step >= frameBudget - (chunkOptions.framesAfterEOS + 1) {

@@ -28,10 +28,8 @@ extension TTSEngine {
         /// Per-chunk SentencePiece-token budget for the sentence-aware splitter. Matches Python `max_nb_tokens_in_a_chunk = 50` in `split_into_best_sentences` — empirically tuned to keep cumulative AR error from compounding at the back end of long generations. Smaller than the model's 128-token hard limit on purpose; packing fewer tokens per chunk gives noticeably better prosody on multi-sentence input.
         static let chunkTokenBudget = 50
 
-        /// End of speech (P-EOS-2). The CaLM model exposes the raw `eos_logit`, which the fp16 K/V state makes jittery. It can rise up to 3 steps before the fp32 reference and can fall away again after one or two. Speech ends after `eosConsecutiveFrames` steps in a row above `eosLogitThreshold`, or one step above `eosStrongLogit`. See `EndOfSpeechDetector`. In the trace, FIRE marks the detection, and the committed end is up to `eosSettleFrames` later.
+        /// End of speech (P-EOS-2). The CaLM model exposes the raw `eos_logit`, which the fp16 K/V state makes jittery. It can rise up to 3 steps before the fp32 reference and can fall away again after one or two. The first step above `eosLogitThreshold` ends speech. See `endOfSpeech`. In the trace, FIRE marks that step, and the committed end is up to `eosSettleFrames` later.
         static let eosLogitThreshold: Float = -4.0
-        static let eosConsecutiveFrames = 2
-        static let eosStrongLogit: Float = 0
         /// Steps from the first signal to the committed end. The model's signal can lead the last sound by a few frames, so the end waits this long unless the frame budget is about to run out.
         static let eosSettleFrames = 2
 
